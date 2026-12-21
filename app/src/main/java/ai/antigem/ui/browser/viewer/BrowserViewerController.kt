@@ -496,7 +496,7 @@ object BrowserViewerController {
         hideInternal()
     }
 
-    fun setFullscreen(on: Boolean) = onMain {
+    fun setFullscreenMode(on: Boolean) = onMain {
         if (!visible) return@onMain
         fullscreen = on
         touch()

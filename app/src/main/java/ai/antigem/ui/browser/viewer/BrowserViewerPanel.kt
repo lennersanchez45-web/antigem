@@ -93,12 +93,12 @@ import kotlinx.coroutines.delay
 fun BrowserViewerHost(chatVisible: Boolean) {
     val c = BrowserViewerController
     LaunchedEffect(chatVisible) {
-        if (!chatVisible && c.fullscreen) c.setFullscreen(false)
+        if (!chatVisible && c.fullscreen) c.setFullscreenMode(false)
     }
     if (!chatVisible || !c.visible || c.source == BrowserViewerSource.NONE) return
     if (c.fullscreen) {
         Dialog(
-            onDismissRequest = { c.setFullscreen(false) },
+            onDismissRequest = { c.setFullscreenMode(false) },
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
         ) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
