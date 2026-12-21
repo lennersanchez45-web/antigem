@@ -217,6 +217,7 @@ fun BrowserAgentOverlay(tabId: String, modifier: Modifier = Modifier, topInset: 
     val density = LocalDensity.current
 
     BoxWithConstraints(modifier.fillMaxSize().alpha(shown)) {
+        val maxW = maxWidth
         val areaW = constraints.maxWidth
         val areaH = constraints.maxHeight
         Canvas(Modifier.fillMaxSize()) {
@@ -330,7 +331,7 @@ fun BrowserAgentOverlay(tabId: String, modifier: Modifier = Modifier, topInset: 
                         IntOffset(x.coerceIn(edge, max(edge, areaW - labelW - edge)), y.coerceIn(topLimit, max(topLimit, areaH - labelH - edge)))
                     }
                     .onSizeChanged { labelW = it.width; labelH = it.height }
-                    .widthIn(max = maxWidth * 0.7f)
+                    .widthIn(max = maxW * 0.7f)
                     .background(accent.copy(alpha = 0.95f), RoundedCornerShape(50))
                     .padding(horizontal = 10.dp, vertical = 4.dp)
             ) {
@@ -341,7 +342,7 @@ fun BrowserAgentOverlay(tabId: String, modifier: Modifier = Modifier, topInset: 
                 Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = topInset)
-                    .widthIn(max = maxWidth * 0.86f)
+                    .widthIn(max = maxW * 0.86f)
                     .background(Color(0xE6202020), RoundedCornerShape(50))
                     .padding(horizontal = 12.dp, vertical = 5.dp)
             ) {
@@ -372,7 +373,7 @@ fun BrowserAgentOverlay(tabId: String, modifier: Modifier = Modifier, topInset: 
                         IntOffset(x, y)
                     }
                     .onSizeChanged { chipW = it.width; chipH = it.height }
-                    .widthIn(max = maxWidth * 0.7f)
+                    .widthIn(max = maxW * 0.7f)
                     .background(Color(0xF2202020), RoundedCornerShape(6.dp))
                     .padding(horizontal = 8.dp, vertical = 3.dp)
             ) {
@@ -390,7 +391,7 @@ fun BrowserAgentOverlay(tabId: String, modifier: Modifier = Modifier, topInset: 
                 if (search != null) {
                     Box(
                         Modifier
-                            .widthIn(max = maxWidth * 0.8f)
+                            .widthIn(max = maxW * 0.8f)
                             .background(Color(0xF2202020), RoundedCornerShape(50))
                             .padding(horizontal = 10.dp, vertical = 4.dp)
                     ) {
@@ -400,7 +401,7 @@ fun BrowserAgentOverlay(tabId: String, modifier: Modifier = Modifier, topInset: 
                 if (typing != null) {
                     Box(
                         Modifier
-                            .widthIn(max = maxWidth * 0.8f)
+                            .widthIn(max = maxW * 0.8f)
                             .background(Color(0xF2202020), RoundedCornerShape(50))
                             .padding(horizontal = 10.dp, vertical = 4.dp)
                     ) {

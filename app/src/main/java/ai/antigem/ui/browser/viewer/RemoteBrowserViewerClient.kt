@@ -72,7 +72,7 @@ internal class RemoteBrowserViewerClient(private val url: String, private val ca
 
     fun send(json: JSONObject): Boolean {
         if (closed) return false
-        return runCatching { socket?.send(json.toString()) }.getOrDefault(false)
+        return runCatching { socket?.send(json.toString()) ?: false }.getOrDefault(false)
     }
 
     fun close() {
