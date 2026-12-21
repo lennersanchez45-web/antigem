@@ -154,7 +154,7 @@ internal fun ChatHistoryDrawer(
     teamsEnabled: Boolean = false,
     teamChats: List<ai.antigem.data.teams.TeamChat> = emptyList(),
     selectedTeamChatId: String? = null,
-    teamChatSpeaking: Map<String, String> = emptyMap(),
+    teamChatSpeaking: Map<String, Set<String>> = emptyMap(),
     teamChatUnread: Map<String, Int> = emptyMap(),
     onSelectTeamChat: ((String) -> Unit)? = null,
     onNewGroupChat: (() -> Unit)? = null,

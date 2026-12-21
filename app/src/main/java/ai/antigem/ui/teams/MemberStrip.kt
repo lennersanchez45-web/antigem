@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Person
@@ -275,6 +276,7 @@ fun TeamNewChatSheet(
     onDismiss: () -> Unit,
     onSelectGroupChat: (String) -> Unit,
     onNewGroupChat: () -> Unit,
+    onNewMultiAgent: () -> Unit,
     onOpenTeamsHub: () -> Unit
 ) {
     val members by TeamCore.members.collectAsState()
@@ -374,6 +376,26 @@ fun TeamNewChatSheet(
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+                item(key = "multi_agent") {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = TeamsAccent.copy(alpha = 0.10f),
+                        border = BorderStroke(1.dp, TeamsAccent.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                            .clickable(role = Role.Button) { onDismiss(); onNewMultiAgent() }
+                    ) {
+                        Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Outlined.Bolt, null, tint = TeamsAccent, modifier = Modifier.size(22.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(L.teams.multiAgent.newMultiAgent, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface)
+                                Text(L.teams.multiAgent.sheetHint, fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
                 if (members.isNotEmpty()) {
                     item(key = "hdr_members") { SheetSectionHeader(title = L.teams.screen.people) }
                     items(members, key = { "m_" + it.id }) { m ->
@@ -607,6 +629,7 @@ fun StackedMemberFaces(
 object TeamsOverlayState {
     val showNewChatPicker = kotlinx.coroutines.flow.MutableStateFlow(false)
     val showNewGroup = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val showNewMulti = kotlinx.coroutines.flow.MutableStateFlow(false)
     val showMemberPick = kotlinx.coroutines.flow.MutableStateFlow(false)
 }
 
@@ -618,6 +641,7 @@ fun TeamsMainOverlays(
 ) {
     val showPicker by TeamsOverlayState.showNewChatPicker.collectAsState()
     val showNewGroup by TeamsOverlayState.showNewGroup.collectAsState()
+    val showNewMulti by TeamsOverlayState.showNewMulti.collectAsState()
     val showMemberPick by TeamsOverlayState.showMemberPick.collectAsState()
     val members by TeamCore.members.collectAsState()
     val pending by TeamCore.pending.collectAsState()
@@ -634,6 +658,7 @@ fun TeamsMainOverlays(
             onDismiss = { TeamsOverlayState.showNewChatPicker.value = false },
             onSelectGroupChat = { chatId -> TeamsNav.openChatInMain(chatId) },
             onNewGroupChat = { TeamsOverlayState.showNewGroup.value = true },
+            onNewMultiAgent = { TeamsOverlayState.showNewMulti.value = true },
             onOpenTeamsHub = { TeamsNav.open() }
         )
     }
@@ -642,6 +667,15 @@ fun TeamsMainOverlays(
             onDismiss = { TeamsOverlayState.showNewGroup.value = false },
             onCreated = { chatId ->
                 TeamsOverlayState.showNewGroup.value = false
+                TeamsNav.openChatInMain(chatId)
+            }
+        )
+    }
+    if (showNewMulti) {
+        MultiAgentDialog(
+            onDismiss = { TeamsOverlayState.showNewMulti.value = false },
+            onCreated = { chatId ->
+                TeamsOverlayState.showNewMulti.value = false
                 TeamsNav.openChatInMain(chatId)
             }
         )

@@ -31,19 +31,21 @@ object ChatEngine {
         val queue = ArrayDeque<Pair<String, String>>() // member → why
         var hops = 0
         var lines = 0
-        var speaking: String? = null
+        /** Members whose turn is running now (one in turn-taking, several in a multi-agent chat). */
+        val speaking = LinkedHashSet<String>()
+        var parallel = false
     }
 
     private val rounds = ConcurrentHashMap<String, Round>()
-    private val _speaking = MutableStateFlow<Map<String, String>>(emptyMap())
-    /** Chat id → the member speaking now (the "Raj is working…" row). */
-    val speaking: StateFlow<Map<String, String>> = _speaking.asStateFlow()
+    private val _speaking = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
+    /** Chat id → the members speaking now (the "Raj is working…" row). */
+    val speaking: StateFlow<Map<String, Set<String>>> = _speaking.asStateFlow()
     private val _queued = MutableStateFlow<Map<String, List<String>>>(emptyMap())
     /** Chat id → the user's messages waiting for the speaker to finish (the strip above the composer). */
     val queued: StateFlow<Map<String, List<String>>> = _queued.asStateFlow()
 
     private fun publish() {
-        _speaking.value = rounds.mapNotNull { (k, r) -> r.speaking?.let { k to it } }.toMap()
+        _speaking.value = rounds.mapNotNull { (k, r) -> r.speaking.takeIf { it.isNotEmpty() }?.let { k to it.toSet() } }.toMap()
     }
 
     // ------------------------------------------------------------------ the user
@@ -66,7 +68,7 @@ object ChatEngine {
             c.bump()
             return
         }
-        val busy = rounds[chatId]?.speaking != null
+        val busy = rounds[chatId]?.speaking?.isNotEmpty() == true
         if (busy) {
             _queued.value = _queued.value + (chatId to (_queued.value[chatId].orEmpty() + text))
             return
@@ -87,9 +89,29 @@ object ChatEngine {
         val replySpeaker = replied?.speaker
         // a reply that starts like a correction is feedback for that member (docs/teams/05-growth.md)
         if (replied != null && c.member(replied.speaker) != null) ai.antigem.data.teams.growth.Growth.onChatReply(chat, replied, text)
-        val pick = ChatRouter.pick(chat, text, replySpeaker, c.members.value, c.teams.value) { id -> unavailable(id) }
+        val mentioned = ChatRouter.mentions(text, c.members.value, c.teams.value)
+        // In a multi-agent chat a message with no @name/@team/reply is for everyone: they work at the same time.
+        val pickAll = chat.parallel && mentioned.members.isEmpty() && mentioned.teams.isEmpty() && !mentioned.all && replySpeaker == null
+        val pick = if (pickAll) ChatRouter.pick(chat, "@all", null, c.members.value, c.teams.value) { id -> unavailable(id) }
+            else ChatRouter.pick(chat, text, replySpeaker, c.members.value, c.teams.value) { id -> unavailable(id) }
         pick.notes.forEach { note(chat.id, it, seq) }
         val round = Round(chat.id, seq, pick.everyone, pick.responders.toSet())
+        if (chat.parallel && pick.responders.size > 1) {
+            round.parallel = true
+            pick.responders.forEach { id ->
+                val why = "The user started a multi-agent turn: ${pick.responders.size} agents are working at once" +
+                    (chat.folder?.takeIf { it.isNotBlank() }?.let { " on the shared project folder $it." } ?: " on the project.") +
+                    " Do your own part without waiting for the others, avoid undoing their changes, and report what you changed and which files you touched."
+                round.speaking.add(id)
+                c.post(Letter(id = "l_" + UUID.randomUUID().toString().take(12), to = id, kind = "message", chatId = chat.id,
+                    from = "core", text = why, priority = 2, rootId = round.userSeq.toString()))
+            }
+            rounds[chat.id] = round
+            publish()
+            c.bump()
+            Scheduler.kick()
+            return
+        }
         pick.responders.forEachIndexed { i, id ->
             val why = when {
                 pick.everyone -> "The user asked everyone in this chat. Say only what is new compared with what others already said; answer PASS alone if you have nothing to add."
@@ -109,7 +131,7 @@ object ChatEngine {
     @Synchronized
     private fun next(chatId: String) {
         val round = rounds[chatId] ?: return
-        round.speaking = null
+        round.speaking.clear()
         // the user wrote meanwhile: their messages go out together and start a new round
         val waiting = _queued.value[chatId].orEmpty()
         if (waiting.isNotEmpty()) {
@@ -129,7 +151,7 @@ object ChatEngine {
             c.bump()
             return
         }
-        round.speaking = memberId
+        round.speaking.add(memberId)
         publish()
         c.post(Letter(id = "l_" + UUID.randomUUID().toString().take(12), to = memberId, kind = "message", chatId = chatId,
             from = "core", text = why, priority = 2, rootId = round.userSeq.toString()))
@@ -162,7 +184,8 @@ object ChatEngine {
             ai.antigem.data.teams.attention.TeamNotifier.onLine(chat, m, text, level, seq)
             if (round != null) {
                 round.lines++
-                if (chat.kind != ChatKind.SIDE && round.hops < MAX_HOPS) {
+                // in parallel mode everyone already started at once; chained mentions wait for the next user message
+                if (chat.kind != ChatKind.SIDE && !round.parallel && round.hops < MAX_HOPS) {
                     val pulled = ChatRouter.chained(chat, m.id, text, c.members.value, c.teams.value)
                         .filter { id -> round.queue.none { it.first == id } && unavailable(id) == null }
                     if (pulled.isNotEmpty()) {
@@ -187,7 +210,15 @@ object ChatEngine {
             c.post(Letter(id = "l_" + UUID.randomUUID().toString().take(12), to = asker.id, kind = "answer", from = m.id,
                 text = answer, replyToSession = back, priority = 3))
         }
-        if (round != null && round.speaking == m.id) next(chatId) else c.bump()
+        when {
+            round == null -> c.bump()
+            m.id !in round.speaking -> c.bump()
+            round.parallel -> {
+                round.speaking.remove(m.id)
+                if (round.speaking.isEmpty()) next(chatId) else c.bump()
+            }
+            else -> next(chatId)
+        }
         Scheduler.kick()
     }
 
@@ -197,7 +228,7 @@ object ChatEngine {
         val round = rounds.remove(chatId)
         _queued.value = _queued.value - chatId
         c.db.pendingLetters().filter { it.chatId == chatId }.let { list -> c.db.markDelivered(list.map { it.id }) }
-        round?.speaking?.let { memberId -> Scheduler.stopTurn(memberId, chatId) }
+        round?.speaking?.forEach { memberId -> Scheduler.stopTurn(memberId, chatId) }
         publish()
         c.bump()
     }

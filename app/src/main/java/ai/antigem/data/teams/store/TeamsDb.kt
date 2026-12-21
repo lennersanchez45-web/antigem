@@ -63,6 +63,11 @@ class TeamsDb(context: Context, file: File) : SQLiteOpenHelper(context, file.abs
             db.execSQL("ALTER TABLE sessions ADD COLUMN dmModel TEXT")
             db.execSQL("ALTER TABLE sessions ADD COLUMN dmEffort TEXT")
         }
+        // v8: multi-agent chats: shared project folder and parallel answers
+        if (oldVersion < 8) {
+            db.execSQL("ALTER TABLE chats ADD COLUMN folder TEXT")
+            db.execSQL("ALTER TABLE chats ADD COLUMN parallel INTEGER NOT NULL DEFAULT 0")
+        }
     }
 
     // ------------------------------------------------------------------ sessions
@@ -134,6 +139,7 @@ class TeamsDb(context: Context, file: File) : SQLiteOpenHelper(context, file.abs
             put("id", c.id); put("kind", c.kind); put("title", c.title); put("memberIds", c.memberIds.joinToString(","))
             put("hostId", c.hostId); put("teamId", c.teamId); put("mutedUntil", c.mutedUntil); put("notifyMode", c.notifyMode)
             put("lastReadSeq", c.lastReadSeq); put("holds", c.holds.joinToString(","))
+            put("folder", c.folder); put("parallel", if (c.parallel) 1 else 0)
             put("createdAt", c.createdAt); put("updatedAt", c.updatedAt)
         }, SQLiteDatabase.CONFLICT_REPLACE)
     }
@@ -175,6 +181,8 @@ class TeamsDb(context: Context, file: File) : SQLiteOpenHelper(context, file.abs
         memberIds = c.str("memberIds").split(',').filter { it.isNotBlank() }, hostId = c.strOrNull("hostId"), teamId = c.strOrNull("teamId"),
         mutedUntil = c.long("mutedUntil"), notifyMode = c.strOrNull("notifyMode") ?: "default", lastReadSeq = c.long("lastReadSeq"),
         holds = (c.strOrNull("holds") ?: "").split(',').filter { it.isNotBlank() }.toSet(),
+        folder = c.strOrNull("folder")?.takeIf { it.isNotBlank() },
+        parallel = c.getColumnIndex("parallel").let { i -> i >= 0 && c.getInt(i) == 1 },
         createdAt = c.long("createdAt"), updatedAt = c.long("updatedAt")
     )
 
@@ -485,7 +493,7 @@ class TeamsDb(context: Context, file: File) : SQLiteOpenHelper(context, file.abs
     private fun Cursor.long(col: String): Long = getLong(getColumnIndexOrThrow(col))
 
     companion object {
-        const val VERSION = 7
+        const val VERSION = 8
 
         val SCHEMA_V1 = listOf(
             """CREATE TABLE chats (id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT, memberIds TEXT NOT NULL, hostId TEXT,

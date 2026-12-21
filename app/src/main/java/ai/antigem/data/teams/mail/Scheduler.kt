@@ -135,7 +135,11 @@ object Scheduler {
         val byMember = pending.groupBy { it.to }
         val order = byMember.entries.sortedWith(compareBy({ e -> e.value.minOf { it.priority } }, { e -> e.value.minOf { it.createdAt } }))
         for ((memberId, letters) in order) {
-            if (running.size >= limit) break
+            // A multi-agent chat the user started may run all its agents at once (up to 4), even above the normal limit.
+            val parallelTurn = !low && running.size < 4 && letters.any { l ->
+                l.chatId?.let { c.db.chat(it)?.parallel } == true && userWork(listOf(l))
+            }
+            if (running.size >= limit && !parallelTurn) break
             if (running.containsKey(memberId)) continue
             val m = c.member(memberId)
             if (m == null) { c.db.markDelivered(letters.map { it.id }); continue }

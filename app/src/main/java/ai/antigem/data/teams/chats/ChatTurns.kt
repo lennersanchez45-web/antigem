@@ -73,7 +73,8 @@ object ChatTurns {
             }
         }
         val sessionId = row?.id ?: ("s_" + UUID.randomUUID().toString().replace("-", "").take(12))
-        val setup = c.setupFor(m, sessionId, h)
+        val setup0 = c.setupFor(m, sessionId, h)
+        val setup = chat.folder?.takeIf { it.isNotBlank() }?.let { setup0.copy(folder = it) } ?: setup0
         val session = if (row == null) {
             val s = c.engine.start(m.agentKind, setup, allowGlobal = c.globalAllowed(m.agentKind))
             row = TeamSession(id = sessionId, memberId = m.id, agent = m.agentKind, nativeChatId = s.nativeId, place = place, chatId = chat.id,
@@ -106,6 +107,12 @@ object ChatTurns {
             }
             appendLine(header(m, chat))
             appendLine()
+            if (chat.parallel) {
+                val dir = chat.folder?.takeIf { it.isNotBlank() }?.let { "the project folder $it" } ?: "the same project"
+                appendLine("Multi-agent mode: you and your colleagues are answering at the same time and work on $dir. " +
+                    "Work on your own part without waiting for the others, avoid undoing their changes, and in your reply briefly say what you changed and which files you touched.")
+                appendLine()
+            }
             if (shown.isNotEmpty()) {
                 appendLine("New in this chat since your last turn here:")
                 append(earlier)

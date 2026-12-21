@@ -154,7 +154,7 @@ private fun OfficeStrip(vm: ChatViewModel, members: List<Member>, lead: String?,
     val speaking by ChatEngine.speaking.collectAsState()
     LazyRow(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
         items(members, key = { it.id }) { m ->
-            val working = remember(m.id, version) { TeamCore.isWorking(m.id) } || (chatId != null && speaking[chatId] == m.id)
+            val working = remember(m.id, version) { TeamCore.isWorking(m.id) } || (chatId != null && speaking[chatId]?.contains(m.id) == true)
             val h = remember(m, version) { MemberHealth.check(vm, m) }
             Column(Modifier.width(72.dp).clickable { onMember(m.id) }, horizontalAlignment = Alignment.CenterHorizontally) {
                 if (working && isVisible && m.look.kind == "pet") {

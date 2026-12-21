@@ -525,15 +525,42 @@ object TeamCore {
     }
 
     /** A group chat of the user and [memberIds]; [hostId] answers when nobody is named. */
-    fun createGroup(title: String, memberIds: List<String>, hostId: String?): Result<TeamChat> = runCatching {
+    fun createGroup(
+        title: String, memberIds: List<String>, hostId: String?,
+        /** Multi-agent chat: all answerers work at the same time on the shared [folder]. */
+        parallel: Boolean = false, folder: String? = null
+    ): Result<TeamChat> = runCatching {
         val ids = memberIds.distinct().filter { member(it) != null }
         require(ids.isNotEmpty()) { "Pick at least one member" }
         val host = hostId?.takeIf { it in ids } ?: ids.first()
         val chat = TeamChat(id = "c_" + UUID.randomUUID().toString().replace("-", "").take(10), kind = ChatKind.GROUP,
-            title = title.trim().ifBlank { ids.mapNotNull { member(it)?.name }.joinToString(", ") }, memberIds = ChatRouterOrder.ordered(ids, host), hostId = host)
+            title = title.trim().ifBlank { ids.mapNotNull { member(it)?.name }.joinToString(", ") }, memberIds = ChatRouterOrder.ordered(ids, host), hostId = host,
+            folder = folder?.trim()?.ifBlank { null }, parallel = parallel)
         db.putChat(chat)
         bump()
         chat
+    }
+
+    /** Turns a chat's shared project folder on/off. Existing chat sessions are archived so agents start in the new folder. */
+    fun setChatFolder(chatId: String, folder: String?) {
+        val chat = db.chat(chatId) ?: return
+        val next = folder?.trim()?.ifBlank { null }
+        if (next == chat.folder) return
+        db.putChat(chat.copy(folder = next, updatedAt = System.currentTimeMillis()))
+        db.sessions().filter { it.chatId == chatId && !it.archived }.forEach { s ->
+            live.remove(s.id)?.let { runCatching { it.release() } }
+            db.putSession(s.copy(archived = true))
+        }
+        refreshHidden()
+        bump()
+    }
+
+    /** Turns multi-agent parallel work on/off for a group chat (takes effect on the next message). */
+    fun setChatParallel(chatId: String, parallel: Boolean) {
+        val chat = db.chat(chatId) ?: return
+        if (chat.parallel == parallel) return
+        db.putChat(chat.copy(parallel = parallel, updatedAt = System.currentTimeMillis()))
+        bump()
     }
 
     /** Chat ⋮ → Mute (0 = unmute): no notifications from this chat until then. */

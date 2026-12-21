@@ -73,7 +73,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Assignment
 import androidx.compose.material.icons.automirrored.outlined.Reply
 import androidx.compose.material.icons.outlined.AlternateEmail
+import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -203,17 +205,21 @@ private fun TeamChatHost(
         return
     }
     val members = remember(chat.memberIds, version) { chat.memberIds.mapNotNull { TeamCore.member(it) } }
-    val isSpeaking = speakingMap[chatId] != null
+    val isSpeaking = !speakingMap[chatId].isNullOrEmpty()
     val muted = chat.mutedUntil > System.currentTimeMillis()
     var people by remember(chatId) { mutableStateOf(false) }
     var confirmDelete by remember(chatId) { mutableStateOf(false) }
+    var folderDialog by remember(chatId) { mutableStateOf(false) }
     val kind = when (chat.kind) {
         ChatKind.TEAM -> L.teams.drawer.teamLabel
         ChatKind.SIDE -> L.teams.drawer.sideChats
         else -> L.teams.drawer.groupLabel
     }
     val subtitle = listOfNotNull(
-        kind, if (members.size == 1) L.teams.teamChat.oneMember else L.teams.teamChat.membersCount(members.size),
+        kind,
+        L.teams.multiAgent.badge.takeIf { chat.parallel },
+        chat.folder?.takeIf { it.isNotBlank() }?.let { "📁 " + ai.antigem.data.local.StoragePaths.shortPath(it) },
+        if (members.size == 1) L.teams.teamChat.oneMember else L.teams.teamChat.membersCount(members.size),
         L.teams.drawer.muted.takeIf { muted }
     ).joinToString(" · ")
 
@@ -236,6 +242,19 @@ private fun TeamChatHost(
                     }
                 ) { close ->
                     ChatMenuRow(L.teams.teamChat.membersHere, Icons.Outlined.Groups) { close(); people = true }
+                    if (chat.kind != ChatKind.SIDE) {
+                        ChatMenuRow(
+                            if (chat.parallel) L.teams.multiAgent.turnOffMultiAgent else L.teams.multiAgent.turnOnMultiAgent,
+                            Icons.Outlined.Bolt
+                        ) {
+                            close()
+                            TeamCore.setChatParallel(chatId, !chat.parallel)
+                        }
+                        ChatMenuRow(
+                            chat.folder?.takeIf { it.isNotBlank() }?.let { L.teams.multiAgent.changeProjectFolder } ?: L.teams.multiAgent.projectFolder,
+                            Icons.Outlined.FolderOpen
+                        ) { close(); folderDialog = true }
+                    }
                     if (muted) {
                         ChatMenuRow(L.teams.teamChat.unmute, Icons.Outlined.NotificationsActive) {
                             close()
@@ -273,6 +292,12 @@ private fun TeamChatHost(
 
     if (people) {
         MembersControlSheet(chatId = chatId, vm = vm, onDismiss = { people = false })
+    }
+    if (folderDialog) {
+        ProjectFolderDialog(current = chat.folder, onDismiss = { folderDialog = false }) { folder ->
+            TeamCore.setChatFolder(chatId, folder)
+            folderDialog = false
+        }
     }
     if (confirmDelete) {
         AlertDialog(
@@ -572,14 +597,14 @@ private fun TeamChatComposer(
     val chatId = chat.id
     val speakingMap by ChatEngine.speaking.collectAsState()
     val queuedMap by ChatEngine.queued.collectAsState()
-    val speaking = speakingMap[chatId]?.let { TeamCore.member(it) }
+    val speaking = speakingMap[chatId].orEmpty().mapNotNull { TeamCore.member(it) }
     val text = input.text.toString()
     val lastWord = text.take(input.selection.min).takeLastWhile { !it.isWhitespace() }
     val typingMention = lastWord.startsWith("@")
     val task = text.trimStart().startsWith("/task ", ignoreCase = true)
     val action = when {
-        text.isBlank() -> if (speaking == null) ComposerAction.Inactive else ComposerAction.Stop
-        speaking != null && !task -> ComposerAction.Queue
+        text.isBlank() -> if (speaking.isEmpty()) ComposerAction.Inactive else ComposerAction.Stop
+        speaking.isNotEmpty() && !task -> ComposerAction.Queue
         else -> ComposerAction.Send
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -632,7 +657,7 @@ private fun TeamChatComposer(
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
-                    if (speaking != null && action != ComposerAction.Stop) {
+                    if (speaking.isNotEmpty() && action != ComposerAction.Stop) {
                         ComposerButton(ComposerAction.Stop, null, false, Modifier.size(48.dp)) {
                             ChatEngine.stop(chatId)
                         }
@@ -653,7 +678,7 @@ private fun TeamChatComposer(
 
 @Composable
 private fun TeamChatAccessories(
-    chat: TeamChat, chatMembers: List<Member>, speaking: Member?, queued: List<String>,
+    chat: TeamChat, chatMembers: List<Member>, speaking: List<Member>, queued: List<String>,
     lastWord: String, mentionBarForced: Boolean, mention: (String) -> Unit,
     replyTo: ChatLine?, cancelReply: () -> Unit
 ) {
@@ -671,11 +696,11 @@ private fun TeamChatAccessories(
     }
     // Live working / speaking pill
     AnimatedVisibility(
-        visible = speaking != null,
+        visible = speaking.isNotEmpty(),
         enter = expandVertically() + fadeIn(),
         exit = shrinkVertically() + fadeOut()
     ) {
-        speaking?.let { sp ->
+        if (speaking.isNotEmpty()) {
             val pulse = rememberInfiniteTransition(label = "speakingPulse")
             val dotAlpha by pulse.animateFloat(
                 initialValue = 0.35f,
@@ -695,21 +720,34 @@ private fun TeamChatAccessories(
                     modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    MemberFace(sp, 24.dp, FaceState.WORKING)
+                    StackedMemberFaces(speaking.take(3), 24.dp)
                     Spacer(Modifier.width(8.dp))
                     Box(Modifier.size(7.dp).clip(CircleShape).background(AppColors.success.copy(alpha = dotAlpha)))
                     Spacer(Modifier.width(6.dp))
-                    val busyElsewhere = TeamCore.stateLine(sp.id).let { it != "in ${chat.title}" && it.startsWith("in ") }
-                    Text(
-                        text = if (busyElsewhere) L.teams.teamChat.nameWillAnswerWhenFreeState(sp.name, TeamCore.stateLine(sp.id))
-                        else L.teams.teamChat.nameIsAnswering(sp.name),
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
-                        modifier = Modifier.weight(1f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    if (speaking.size == 1) {
+                        val sp = speaking.first()
+                        val busyElsewhere = TeamCore.stateLine(sp.id).let { it != "in ${chat.title}" && it.startsWith("in ") }
+                        Text(
+                            text = if (busyElsewhere) L.teams.teamChat.nameWillAnswerWhenFreeState(sp.name, TeamCore.stateLine(sp.id))
+                            else L.teams.teamChat.nameIsAnswering(sp.name),
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    } else {
+                        Text(
+                            text = L.teams.teamChat.namesAreAnswering(speaking.joinToString(", ") { it.name }),
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }

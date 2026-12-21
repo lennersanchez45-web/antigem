@@ -236,6 +236,7 @@ private fun TeamsHome(
     var pickFor by remember { mutableStateOf(false) }
     var newTeam by remember { mutableStateOf(false) }
     var newGroup by remember { mutableStateOf(false) }
+    var newMulti by remember { mutableStateOf(false) }
     var newTask by remember { mutableStateOf(false) }
     val company by TeamCore.company.collectAsState()
     val notices: @Composable () -> Unit = {
@@ -276,6 +277,7 @@ private fun TeamsHome(
                 }
                 ChatDropdownMenu(anchor, open, { open = false }, visual = { Icon(Icons.Outlined.Add, null) }) {
                     ChatMenuRow(L.teams.screen.newMember) { open = false; onNewMember() }
+                    ChatMenuRow(L.teams.multiAgent.newMultiAgent) { open = false; newMulti = true }
                     ChatMenuRow(L.teams.screen.fromATemplate) { open = false; onPlan(null) }
                     if (members.isNotEmpty()) {
                         ChatMenuRow(L.teams.screen.newTeam, Icons.Outlined.Groups) { open = false; newTeam = true }
@@ -296,6 +298,7 @@ private fun TeamsHome(
     }
     if (newTeam) TeamDialog(existing = null, onDismiss = { newTeam = false }, onCreated = onTeam)
     if (newGroup) GroupDialog(onDismiss = { newGroup = false }, onCreated = onChatRoute)
+    if (newMulti) MultiAgentDialog(onDismiss = { newMulti = false }, onCreated = onChatRoute)
     if (newTask) NewTaskDialog(onDismiss = { newTask = false }, onCreated = onTask)
     if (pickFor) MemberPickDialog(members, onDismiss = { pickFor = false }) { m -> pickFor = false; onNewChat(m) }
 }

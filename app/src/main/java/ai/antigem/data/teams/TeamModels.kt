@@ -243,6 +243,10 @@ data class TeamChat(
     val lastReadSeq: Long = 0,
     /** Members held in this chat ("pause @Raj here"): skipped until released. */
     val holds: Set<String> = emptySet(),
+    /** Project folder shared by every member in this chat (null: each member's own folder). */
+    val folder: String? = null,
+    /** Multi-agent chat: all answerers work at the same time on the shared project folder instead of taking turns. */
+    val parallel: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )
