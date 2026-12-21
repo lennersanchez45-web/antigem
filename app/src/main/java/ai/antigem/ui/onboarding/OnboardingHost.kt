@@ -51,23 +51,23 @@ import androidx.compose.ui.unit.LayoutDirection
 import kotlinx.coroutines.launch
 
 /**
- * The setup's pages in order. [number]: its place in "Step x of 5" (0: not counted). The server / PC page is part of
+ * The setup's pages in order. [number]: its place in "Step x of 4" (0: not counted). The server / PC page is part of
  * the Linux step (it is the other answer to "where do the agents run").
  */
-enum class SetupStep(val number: Int) { WELCOME(0), PERMISSIONS(1), LINUX(2), SERVER(2), AGENTS(3), LOOK(4), SAFETY(5), DONE(0) }
+enum class SetupStep(val number: Int) { WELCOME(0), PERMISSIONS(1), LINUX(2), SERVER(2), AGENTS(3), LOOK(4), DONE(0) }
 
-private const val TOTAL_STEPS = 5
+private const val TOTAL_STEPS = 4
 
 /**
  * The first-launch setup, one full screen with one page at a time (never dialogs on top of each other):
  * Welcome (with the language button) → 1 Permissions → 2 Linux environment (or a server / PC) → 3 Agents →
- * 4 Make it yours (theme, Gemmy, Terminal icon) → 5 Stay safe (the security check) → You're all set.
+ * 4 Make it yours (theme, Gemmy, Terminal icon) → You're all set.
  *
  * Pages slide in the direction of travel (back slides the other way); the bar on top fills as steps are done. Back
- * goes to the page before, except while installing (nothing can leave an install halfway) and in the security quiz.
+ * goes to the page before, except while installing (nothing can leave an install halfway).
  * Every answer is kept as it is given ([FirstSetup]), so a setup closed halfway opens again on the same page. The
  * choices are applied when the last page is confirmed: the agents start, Gemmy and the Terminal icon are set, and the
- * questions meant for people who used the app before (Gemmy intro, Terminal icon, security review) are marked as done.
+ * questions meant for people who used the app before (Gemmy intro, Terminal icon) are marked as done.
  * Nothing else pops up while it is open (MainActivity's start-up queue waits for [FirstSetup.done]).
  *
  * [updateInfo]: a newer app version, shown as a card on the welcome page; [onOpenUpdate] opens the update dialog.
@@ -91,9 +91,6 @@ fun OnboardingHost(
     var gemmy by remember { mutableStateOf(FirstSetup.gemmy) }
     var terminalIcon by remember { mutableStateOf(FirstSetup.terminalIcon) }
     var terminalStyle by remember { mutableStateOf(FirstSetup.terminalStyle) }
-    var safety by remember { mutableStateOf(FirstSetup.safety) }
-    var retakeSafety by remember { mutableStateOf(false) }
-    var safetyAtIntro by remember { mutableStateOf(true) }
     var installing by remember { mutableStateOf(false) }
     var finishing by remember { mutableStateOf(false) }
     var languageOpen by rememberSaveable { mutableStateOf(false) }
@@ -117,12 +114,10 @@ fun OnboardingHost(
         SetupStep.SERVER -> SetupStep.LINUX
         SetupStep.AGENTS -> if (linux == FirstSetup.Linux.SERVER || linux == FirstSetup.Linux.PC) SetupStep.SERVER else SetupStep.LINUX
         SetupStep.LOOK -> SetupStep.AGENTS
-        SetupStep.SAFETY -> SetupStep.LOOK
-        SetupStep.DONE -> SetupStep.SAFETY
+        SetupStep.DONE -> SetupStep.LOOK
     }
-    // no way back while installing, in the middle of the security quiz, or once the app is opening
-    val canGoBack = previous != null && !installing && !finishing &&
-        !(step == SetupStep.SAFETY && (safety == null || retakeSafety) && !safetyAtIntro)
+    // no way back while installing, or once the app is opening
+    val canGoBack = previous != null && !installing && !finishing
     val back: (() -> Unit)? = if (canGoBack) ({ previous?.let { go(it) } }) else null
     BackHandler(enabled = back != null && !languageOpen) { back?.invoke() }
 
@@ -137,7 +132,6 @@ fun OnboardingHost(
             prefs.setTerminalLauncherStyle(terminalStyle)
             prefs.setHasSeenTerminalLauncherOnboarding(true)
             TerminalLauncherManager.applyLauncherSetting(context, terminalIcon, terminalStyle)
-            prefs.setHasCompletedSecurityReview(true)
             // the agents (and with them the local server) start now
             viewModel.applyAgents(chosen)
             FirstSetup.finish()
@@ -232,36 +226,14 @@ fun OnboardingHost(
                                     terminalStyle = style
                                     FirstSetup.setTerminalIcon(on, style)
                                 },
-                                onNext = { go(SetupStep.SAFETY) }
+                                onNext = { go(SetupStep.DONE) }
                             )
-
-                            SetupStep.SAFETY -> {
-                                val done = safety
-                                if (done != null && !retakeSafety) {
-                                    SafetyDoneStep(done, onNext = { go(SetupStep.DONE) }, onRetake = { retakeSafety = true; safetyAtIntro = true })
-                                } else {
-                                    SecurityReviewFlow(
-                                        continueLabel = L.common.continueText,
-                                        onComplete = { passed ->
-                                            val result = if (passed) FirstSetup.Safety.PASSED else FirstSetup.Safety.SKIPPED
-                                            safety = result
-                                            FirstSetup.setSafety(result)
-                                            retakeSafety = false
-                                            scope.launch { prefs.setHasCompletedSecurityReview(true) }
-                                            go(SetupStep.DONE)
-                                        },
-                                        onBackFromIntro = { if (retakeSafety) retakeSafety = false else go(SetupStep.LOOK) },
-                                        onIntroShown = { safetyAtIntro = it }
-                                    )
-                                }
-                            }
 
                             SetupStep.DONE -> DoneStep(
                                 linux = linux,
                                 agents = agents,
                                 gemmy = gemmy,
                                 terminalIcon = terminalIcon,
-                                safety = safety,
                                 finishing = finishing,
                                 onFinish = { finish() }
                             )
@@ -281,7 +253,6 @@ private fun titleOf(step: SetupStep): String = when (step) {
     SetupStep.SERVER -> L.onboarding.host.titleServer
     SetupStep.AGENTS -> L.onboarding.host.titleAgents
     SetupStep.LOOK -> L.onboarding.steps.lookTitle
-    SetupStep.SAFETY -> L.onboarding.host.titleSafety
     SetupStep.WELCOME -> L.onboarding.steps.welcomeTitle
     SetupStep.DONE -> L.settings.fullScreenLocalToolsInstaller.youreAllSet
 }
@@ -291,12 +262,14 @@ private fun titleOf(step: SetupStep): String = when (step) {
  * halfway, or something changed meanwhile, e.g. notifications turned off).
  */
 private fun resumeStep(context: android.content.Context): SetupStep {
-    val saved = FirstSetup.savedStep()?.let { s -> SetupStep.entries.firstOrNull { it.name == s } } ?: return SetupStep.WELCOME
+    val raw = FirstSetup.savedStep() ?: return SetupStep.WELCOME
+    // the old safety quiz page was removed: anyone who was on it continues at the last page
+    val saved = SetupStep.entries.firstOrNull { it.name == raw }
+        ?: if (raw == "SAFETY") SetupStep.DONE else return SetupStep.WELCOME
     return when {
         saved.ordinal > SetupStep.PERMISSIONS.ordinal && !PermissionUtils.hasNotificationPermission(context) -> SetupStep.PERMISSIONS
         saved.ordinal > SetupStep.SERVER.ordinal && FirstSetup.linux == null -> SetupStep.LINUX
         saved.ordinal > SetupStep.AGENTS.ordinal && FirstSetup.agents.isEmpty() -> SetupStep.AGENTS
-        saved == SetupStep.DONE && FirstSetup.safety == null -> SetupStep.SAFETY
         else -> saved
     }
 }

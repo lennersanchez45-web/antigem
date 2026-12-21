@@ -182,7 +182,6 @@ internal fun DeveloperOptionsScreen(
                 DevActionRow(L.settings.developer.resetNotices, L.settings.developer.resetNoticesHint, L.settings.developer.showAgain) {
                     scope.launch {
                         val prefs = ai.antigem.data.preferences.AuthPreferences(context.applicationContext)
-                        prefs.setHasCompletedSecurityReview(false)
                         prefs.setHasSeenTerminalLauncherOnboarding(false)
                         ai.antigem.ui.onboarding.FirstSetup.showMenuTipAgain()
                         Toast.makeText(context, L.settings.developer.resetNoticesDone, Toast.LENGTH_SHORT).show()

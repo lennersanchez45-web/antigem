@@ -24,13 +24,10 @@ object FirstSetup {
     private const val KEY_GEMMY = "gemmy"
     private const val KEY_TERMINAL_ICON = "terminal_icon"
     private const val KEY_TERMINAL_STYLE = "terminal_style"
-    private const val KEY_SAFETY = "safety"
     private const val KEY_MENU_TIP = "menu_tip"
 
     /** How the agents get a place to run: picked on the Linux step. */
     enum class Linux { INSTALLED, CHROOT, SERVER, PC, SKIPPED }
-
-    enum class Safety { PASSED, SKIPPED }
 
     private var prefs: SharedPreferences? = null
 
@@ -90,13 +87,6 @@ object FirstSetup {
 
     fun setTerminalIcon(on: Boolean, style: String) {
         prefs?.edit()?.putBoolean(KEY_TERMINAL_ICON, on)?.putString(KEY_TERMINAL_STYLE, style)?.apply()
-    }
-
-    val safety: Safety?
-        get() = prefs?.getString(KEY_SAFETY, null)?.let { v -> Safety.entries.firstOrNull { it.name == v } }
-
-    fun setSafety(value: Safety?) {
-        prefs?.edit()?.apply { if (value == null) remove(KEY_SAFETY) else putString(KEY_SAFETY, value.name) }?.apply()
     }
 
     /** The last step was confirmed: the app opens (and its menu shows its tip once). */
