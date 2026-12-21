@@ -10,7 +10,8 @@ Arenita ya trae **dos** navegadores posibles, y conviene no mezclarlos:
 
 1. **Navegador integrado (visible):** el WebView de Android, que ya es
    Chromium, con herramientas MCP para que el agente abra páginas, haga clic
-   y lea. No hay que instalar nada. Es el que se usa para navegar a la vista.
+   y lea. No hay que instalar nada. Es el que se usa para navegar a la vista y
+   el que se ve en vivo dentro del chat (ver «Visor integrado en el chat»).
    Ajuste liviano aplicado: renderer atado a su pestaña
    (`RENDERER_PRIORITY_BOUND`) y sin pre-dibujo fuera de pantalla, para que
    Android pueda matar una pestaña pesada sin tumbar la app ni gastar RAM.
@@ -33,6 +34,7 @@ bash scripts/arenita-browser.sh estado     # versiones y cuánto ocupa
 bash scripts/arenita-browser.sh prueba     # abre página de prueba y guarda captura.png
 bash scripts/arenita-browser.sh prueba https://example.com
 bash scripts/arenita-browser.sh config     # cómo usarlo en tu código
+bash scripts/arenita-browser.sh visor https://example.com   # visor en vivo (WebSocket) para el chat
 ```
 
 Queda un proyecto chiquito en `~/arenita-browser`:
@@ -43,6 +45,43 @@ Queda un proyecto chiquito en `~/arenita-browser`:
   (`ARENITA_BROWSER_LIGERO=1` no baja video/audio ni fuentes).
 - `prueba.mjs` — abre una URL, lee el título y guarda la captura. Si la
   captura no sale, no se afirma que funciona: se muestra el error.
+
+- `arenita-browser-viewer.mjs` — visor vivo reutilizable
+  (`startViewerSidecar()`): abre Chromium real con Playwright-core y transmite
+  la pantalla real por WebSocket (fotogramas JPEG del screencast de DevTools +
+  estado JSON de pestañas, URL, carga y errores). Inyecta un overlay en la
+  página (cursor, clics, texto escrito, búsqueda, elemento seleccionado,
+  scroll vertical/horizontal y rótulo) y expone `navigate()`, `click()`,
+  `type()`, `press()`, `scroll()`, `search()`, `select()`, `newTab()`,
+  `switchTab()`, `closeTab()` y `preview()` para que lo use cualquier agente.
+  Se arranca con `bash arenita-browser.sh visor [url]` (ws://127.0.0.1:8765)
+  y el agente lo muestra en el chat con `browser_viewer_remote`.
+
+### Visor integrado en el chat
+
+La app trae un visor de navegador embebido en el chat (módulo reutilizable
+`ai.antigem.ui.browser.viewer`: `BrowserViewerController` +
+`BrowserViewerHost` + `RemoteBrowserViewerClient`):
+
+- **Navegador integrado (WebView real):** mientras el MCP del navegador actúa
+  sobre una pestaña, el visor aparece arriba del compositor del chat con la
+  página real, cursor, clics, texto, búsqueda, selección, scroll, pestañas,
+  URL, barra de carga, errores y controles de pausar/reanudar/detener/pantalla
+  completa. Al terminar la actividad se oculta solo y devuelve el WebView a la
+  pantalla del navegador.
+- **Remoto (Linux/Playwright):** `browser_viewer_remote ws_url=…` conecta el
+  visor al sidecar `arenita-browser-viewer.mjs` por WebSocket; muestra los
+  fotogramas reales y permite cambiar de pestaña, navegar, retroceder/avanzar,
+  recargar, pausar, reanudar y detener.
+- **Vista previa:** `browser_viewer_preview url=…|html=…` muestra una página o
+  un HTML en el visor embebido (y se oculta tras un rato de inactividad).
+- **No bloquea la conversación:** el chat sigue visible y el agente puede ir
+  contando lo que hace; el visor se integra en el pie del chat (y en equipos)
+  y se adapta a pantalla de teléfono o de escritorio. Pausar retiene las
+  llamadas del navegador hasta reanudar; Detener cancela cargas y rechaza
+  llamadas del navegador hasta el siguiente mensaje del usuario.
+- Textos en inglés y español (`browser.viewer.*` y
+  `browser.agentIndicator.*` en `en.json`/`es.json`).
 
 Los agentes ya reciben esta regla en su contexto integrado
 (`GlobalContext`): navegar a la vista con el navegador de Arenita, y para

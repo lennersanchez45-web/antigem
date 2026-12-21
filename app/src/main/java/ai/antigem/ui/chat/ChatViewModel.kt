@@ -834,6 +834,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         // The empty draft isn't a normal chat while its DM is being created. Leave a second
         // message in the composer instead of accidentally sending it without the member.
         if (preparingTeamDm()) return false
+        ai.antigem.ui.browser.viewer.BrowserViewerController.resetTurn()
         if (content.isNotBlank() || _attachments.value.isNotEmpty()) {
             store.newChatDraftId.compareAndSet(currentConversation.value?.id, null)
         }
@@ -855,6 +856,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             delivery?.rejected()
             return false
         }
+        ai.antigem.ui.browser.viewer.BrowserViewerController.resetTurn()
         val attachments = delivery?.message?.attachments ?: _attachments.value
         // A failed bridge copy stays in the draft until retried or removed. Never
         // enqueue an empty path, even when a shortcut bypasses the composer.

@@ -10,7 +10,7 @@
  */
 (function () {
   'use strict';
-  var VERSION = 11;
+  var VERSION = 12;
   var prev = window.__antigemAgent;
   if (prev && prev.version === VERSION) return true;
   var store = prev && prev._store ? prev._store : { byRef: new Map(), byEl: new WeakMap(), next: 0 };
@@ -152,7 +152,7 @@
     var left = Math.max(r.left + o.x, v.ox), right = Math.min(r.right + o.x, v.ox + v.w);
     var top = Math.max(r.top + o.y, v.oy), bottom = Math.min(r.bottom + o.y, v.oy + v.h);
     if (right <= left || bottom <= top) return { cx: r.left + o.x + r.width / 2, cy: r.top + o.y + r.height / 2, onScreen: false, hasBox: r.width > 0 || r.height > 0 };
-    return { cx: (left + right) / 2, cy: (top + bottom) / 2, onScreen: true, hasBox: true };
+    return { cx: (left + right) / 2, cy: (top + bottom) / 2, left: left, right: right, top: top, bottom: bottom, onScreen: true, hasBox: true };
   }
 
   function onScreen(rect, v) {
@@ -739,11 +739,25 @@
     var x = p.cx - v.ox, y = p.cy - v.oy;
     var hit = deepElementAt(p.cx, p.cy);
     var covered = !!(p.onScreen && hit && !contains(el, hit) && !contains(hit, el) && !(el.localName === 'label' && el.control && contains(el.control, hit)));
+    var on = !!p.onScreen && p.left != null;
     return {
       ok: true, x: x, y: y, cx: p.cx, cy: p.cy, vw: v.w, vh: v.h, onScreen: p.onScreen,
+      bx: on ? (p.left - v.ox) : 0, by: on ? (p.top - v.oy) : 0,
+      bw: on ? (p.right - p.left) : 0, bh: on ? (p.bottom - p.top) : 0,
       desc: describe(el), ref: normRef(ref), fileInput: opensFilePicker(el), editable: isEditable(el),
       coveredBy: covered ? describe(meaningful(hit)) : '', note: healNote(ref)
     };
+  }
+
+  /** Visible-page box (CSS px) of an element, without scrolling it. */
+  function boxOf(ref) {
+    var el = elFor(ref);
+    if (!el) return missing(ref);
+    var r = clientRect(el), v = vv();
+    var left = Math.max(r.left, v.ox), right = Math.min(r.right, v.ox + v.w);
+    var top = Math.max(r.top, v.oy), bottom = Math.min(r.bottom, v.oy + v.h);
+    if (right <= left || bottom <= top) return { ok: false };
+    return { ok: true, bx: left - v.ox, by: top - v.oy, bw: right - left, bh: bottom - top, vw: v.w, vh: v.h, desc: describe(el), ref: normRef(ref) };
   }
 
   function hitTest(x, y) {
@@ -1194,7 +1208,7 @@
 
   window.__antigemAgent = {
     version: VERSION, _store: store,
-    tree: tree, find: find, resolve: resolve, hitTest: hitTest, focusInfo: focusInfo, viewport: viewport,
+    tree: tree, find: find, resolve: resolve, boxOf: boxOf, hitTest: hitTest, focusInfo: focusInfo, viewport: viewport,
     scrollIntoViewRef: scrollIntoViewRef, scrollAt: scrollAt, pointerEvent: pointerEvent, insertText: insertText,
     formInput: formInput, pageText: pageText
   };

@@ -533,7 +533,7 @@ internal fun TeamChatContent(
     CompositionLocalProvider(LocalChatPage provides backdrop.takeUnless { expanded }) {
         ChatFrame(
             expanded = expanded, listState = listState, historyOpen = historyOpen,
-            header = { if (!expanded) header() }, suggestions = {},
+            header = { if (!expanded) header() }, suggestions = {}, viewerVisible = isVisible,
             footer = {
                 TeamChatComposer(
                     chat, members, input, focus, expanded, onExpandedChange, reply,

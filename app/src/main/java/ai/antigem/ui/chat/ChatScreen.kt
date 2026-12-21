@@ -2842,7 +2842,8 @@ fun ChatScreen(
             listState = listState,
             header = header,
             footer = chatFooter,
-            suggestions = chatSuggestions
+            suggestions = chatSuggestions,
+            viewerVisible = windowVisible
         ) { edges ->
             val sysStatus = systemConnectionState.status
             val isServerInitializing = sysStatus == ai.antigem.data.remote.SystemStatus.STARTING || sysStatus == ai.antigem.data.remote.SystemStatus.ACQUIRING_CSRF || (sysStatus == ai.antigem.data.remote.SystemStatus.OFFLINE && isInitialGracePeriod)

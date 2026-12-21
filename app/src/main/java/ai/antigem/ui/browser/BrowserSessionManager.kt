@@ -1457,6 +1457,16 @@ class BrowserSessionManager private constructor() {
         return targetTab
     }
 
+    /** Stops every tab that is loading (used by the chat viewer's Stop button and by cloud previews). */
+    fun stopAllLoading() {
+        val snapshot = tabs.toList()
+        snapshot.forEach { tab ->
+            runCatching { tab.stopLoading(mainHandler) }
+            tab.isLoading = false
+            tab.isStalled = false
+        }
+    }
+
     fun reloadTab(tabId: String? = null) {
         val tab = getTab(tabId) ?: return
         mainHandler.post {

@@ -10,6 +10,8 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import ai.antigem.ui.browser.BrowserSessionManager
 import ai.antigem.ui.browser.BrowserTabSession
+import ai.antigem.ui.browser.viewer.BrowserViewerController
+import ai.antigem.ui.browser.viewer.BrowserViewerStoppedException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -59,9 +61,11 @@ object BrowserMcp {
         "the user may have unlocked it: check browser_list_tabs (lockedByAgent), read the page again and lock it again. " +
         "If a page opens an alert/confirm/prompt, " +
         "answer it with browser_handle_dialog. Pass action_summary (a few words) on actions so the user can follow what you do. " +
+        "The user sees the real browser live in the chat while you browse; to show a remote Linux Playwright/Chromium browser " +
+        "or a page preview there, use browser_viewer_remote or browser_viewer_preview. " +
         "Omit tab_id to use the active tab; browser_list_tabs lists all tabs."
 
-    private const val AGENT_VERSION = 11
+    private const val AGENT_VERSION = 12
     private const val PX_PER_TOKEN = 28
     private const val MAX_PX = 1568
     private const val MAX_TOKENS = 1568
@@ -281,6 +285,23 @@ object BrowserMcp {
             "accept" to prop("boolean", "true for OK / Leave, false for Cancel / Stay"),
             "prompt_text" to prop("string", "For a prompt: the text to answer with (default: the page's suggested text)"),
         ))
+        put(tool("browser_viewer_remote",
+            "Show a real remote browser (Playwright-core + Chromium sidecar on Linux, for example `bash arenita-browser.sh visor [url]`, " +
+                "WebSocket ws://127.0.0.1:8765) live inside the user's chat: real page, tabs, URL, cursor, clicks, typing, search, " +
+                "selection, scrolling, loading and errors, with Pause/Resume/Stop controls. Use it when the user should watch a Linux " +
+                "browser the agent drives.",
+            listOf("ws_url"),
+            "ws_url" to prop("string", "WebSocket URL printed by the sidecar, e.g. ws://127.0.0.1:8765"),
+            "title" to prop("string", "Optional title for the viewer header"),
+        ))
+        put(tool("browser_viewer_preview",
+            "Show a page preview (a URL or an inline HTML document) inside the user's chat in the embedded browser viewer. " +
+                "The viewer appears only while the preview is shown and hides itself after a while.",
+            emptyList(),
+            "url" to prop("string", "URL of the page to preview"),
+            "html" to prop("string", "Inline HTML document to preview instead of a URL"),
+            "title" to prop("string", "Optional title for the viewer header"),
+        ))
         put(tool("browser_batch",
             "Run several browser tool calls in one round trip, in order, stopping at the first error. Use it whenever you can predict " +
                 "two or more steps, e.g. click a field, type, press Enter, then screenshot. Each item is {\"name\": tool name, \"input\": " +
@@ -312,6 +333,8 @@ object BrowserMcp {
         val out = Out()
         var lockedTab: BrowserTabSession? = null
         return try {
+            // The viewer's Pause holds browser tool calls; Stop refuses them until the next user message.
+            BrowserViewerController.awaitGate()
             if (name !in dialogSafe) dialogGuard()
             val pageTab = if (name in pageTools) tab(context, args).also {
                 BrowserAgentLock.begin(it)
@@ -335,6 +358,9 @@ object BrowserMcp {
                 "browser_switch_tab" -> {
                     val id = args.optString("tab_id")
                     if (!withContext(Dispatchers.Main) { manager.switchTab(id) }) throw ToolError(noTab(id))
+                    withContext(Dispatchers.Main) { manager.activeTabId }?.let {
+                        BrowserAgentIndicator.activity(it, summary(args) ?: "Switching tabs")
+                    }
                     out.text("Switched to tab $id")
                 }
                 "browser_close_tab" -> {
@@ -359,7 +385,7 @@ object BrowserMcp {
                     val query = args.optString("query").trim()
                     if (query.isEmpty()) throw ToolError("query is empty: describe the element, e.g. \"search box\"")
                     val tab = pageTab!!
-                    BrowserAgentIndicator.activity(tab.id, "Looking for \"${clip(query, 24)}\"")
+                    BrowserAgentIndicator.searching(tab.id, query, summary(args))
                     out.text(agentText(context, tab, "find", query))
                 }
                 "browser_get_page_text" -> {
@@ -374,6 +400,20 @@ object BrowserMcp {
                 "browser_eval_js" -> evalJs(context, pageTab!!, args, out)
                 "browser_get_console_logs" -> consoleLogs(context, tab(context, args), args, out)
                 "browser_read_network" -> network(context, tab(context, args), args, out)
+                "browser_viewer_remote" -> {
+                    val ws = args.optString("ws_url").trim()
+                    if (!ws.startsWith("ws://") && !ws.startsWith("wss://")) throw ToolError("ws_url must start with ws:// or wss://")
+                    BrowserViewerController.showRemote(ws, args.optString("title"))
+                    out.text("The live browser viewer is connecting to $ws in the chat. The user can watch the real page and use " +
+                        "Pause, Resume and Stop there.")
+                }
+                "browser_viewer_preview" -> {
+                    val url = args.optString("url").trim()
+                    val html = if (args.has("html")) args.optString("html") else null
+                    if (url.isEmpty() && html.isNullOrEmpty()) throw ToolError("Pass url or html for the preview")
+                    BrowserViewerController.showPreview(url, html, args.optString("title"))
+                    out.text("Page preview is open in the chat viewer.")
+                }
                 "browser_upload_file" -> upload(context, pageTab!!, args, out)
                 "browser_batch" -> {
                     if (batch != null) throw ToolError("browser_batch cannot be nested")
@@ -385,6 +425,9 @@ object BrowserMcp {
             out.json()
         } catch (e: CancellationException) {
             throw e
+        } catch (e: BrowserViewerStoppedException) {
+            out.text("The user stopped the browser in the viewer. Do not call browser tools again until the user sends a new message.")
+                .json(error = true)
         } catch (e: DialogOpened) {
             out.text("${dialogText(e.tab)}. The page is paused until it is answered: call browser_handle_dialog (accept=true or false).").json(error = true)
         } catch (e: ToolError) {
@@ -483,6 +526,7 @@ object BrowserMcp {
         val job = async { block() }
         val deadline = SystemClock.uptimeMillis() + timeoutMs
         while (true) {
+            BrowserViewerController.checkHalted()
             val done = withTimeoutOrNull(60) { job.await() }
             if (done != null || job.isCompleted) return@coroutineScope job.await()
             anyDialogTab()?.let { job.cancel(); throw DialogOpened(it) }
@@ -681,7 +725,8 @@ object BrowserMcp {
     }
 
     private class Target(val x: Double, val y: Double, val vw: Double, val vh: Double, val desc: String, val ref: String,
-                         val fileInput: Boolean, val coveredBy: String, val byRef: Boolean, val note: String)
+                         val fileInput: Boolean, val coveredBy: String, val byRef: Boolean, val note: String,
+                         val bx: Double = 0.0, val by: Double = 0.0, val bw: Double = 0.0, val bh: Double = 0.0)
 
     /** Where ref or coordinate points, in visible-area CSS px (what DevTools input uses). */
     private suspend fun target(context: Context, tab: BrowserTabSession, args: JSONObject, what: String): Target {
@@ -690,12 +735,15 @@ object BrowserMcp {
             val r = agent(context, tab, "resolve", ref, true)
             if (!r.optBoolean("ok")) throw ToolError(r.optString("error") + " No mouse event was sent.")
             return Target(r.getDouble("x"), r.getDouble("y"), r.getDouble("vw"), r.getDouble("vh"), r.optString("desc"), r.optString("ref"),
-                r.optBoolean("fileInput"), r.optString("coveredBy"), true, r.optString("note"))
+                r.optBoolean("fileInput"), r.optString("coveredBy"), true, r.optString("note"),
+                r.optDouble("bx", 0.0), r.optDouble("by", 0.0), r.optDouble("bw", 0.0), r.optDouble("bh", 0.0))
         }
         val vp = agent(context, tab, "viewport")
         val (x, y) = point(tab, args.optJSONArray("coordinate"), what, vp)
         val hit = agent(context, tab, "hitTest", x, y)
-        return Target(x, y, vp.getDouble("w"), vp.getDouble("h"), hit.optString("desc"), hit.optString("ref"), hit.optBoolean("fileInput"), "", false, staleNote(tab, vp))
+        val box = if (hit.optString("ref").isNotEmpty()) runCatching { agent(context, tab, "boxOf", hit.optString("ref")) }.getOrNull() else null
+        return Target(x, y, vp.getDouble("w"), vp.getDouble("h"), hit.optString("desc"), hit.optString("ref"), hit.optBoolean("fileInput"), "", false, staleNote(tab, vp),
+            box?.optDouble("bx", 0.0) ?: 0.0, box?.optDouble("by", 0.0) ?: 0.0, box?.optDouble("bw", 0.0) ?: 0.0, box?.optDouble("bh", 0.0) ?: 0.0)
     }
 
     /** Maps screenshot pixels to visible-area CSS px using the tab's latest screenshot. */
@@ -778,7 +826,7 @@ object BrowserMcp {
         val w = vp.getDouble("w"); val h = vp.getDouble("h")
         val label = summary(args) ?: "Dragging"
         BrowserAgentIndicator.moveTo(tab.id, sx / w, sy / h, label)
-        if (tab.isOnScreen) delay(230)
+        if (tab.isOnScreen || BrowserViewerController.isShowingTab(tab.id)) delay(230)
         BrowserAgentIndicator.press(tab.id, true)
         val steps = 12
         val cdp = BrowserCdp.session(tab)
@@ -837,7 +885,7 @@ object BrowserMcp {
                 "text field first (its ref from browser_find), or set it with browser_form_input. To press keys there use action=key.")
         }
         val secret = focus.optBoolean("sensitive")
-        BrowserAgentIndicator.activity(tab.id, summary(args) ?: if (secret) "Typing a password" else "Typing \"${clip(text, 24)}\"")
+        BrowserAgentIndicator.typing(tab.id, text, secret, summary(args))
         val before = pageState(tab)
         val cdp = BrowserCdp.session(tab)
         if (cdp != null) {
@@ -983,6 +1031,7 @@ object BrowserMcp {
             else -> throw ToolError("scroll_direction must be up, down, left or right")
         }
         BrowserAgentIndicator.moveTo(tab.id, x / w, y / h, summary(args) ?: "Scrolling $direction")
+        BrowserAgentIndicator.scroll(tab.id, dx, dy, summary(args) ?: "Scrolling $direction")
         val cdp = BrowserCdp.session(tab)
         if (cdp != null) {
             cdpCall(cdp, "Input.dispatchMouseEvent", JSONObject().put("type", "mouseWheel").put("x", x).put("y", y).put("deltaX", dx).put("deltaY", dy))
@@ -1115,6 +1164,16 @@ object BrowserMcp {
         if (!where.optBoolean("ok")) throw ToolError(where.optString("error"))
         BrowserAgentIndicator.moveTo(tab.id, where.getDouble("x") / where.getDouble("vw"), where.getDouble("y") / where.getDouble("vh"),
             summary(args) ?: "Filling ${short(where.optString("desc"))}")
+        val vw = where.getDouble("vw"); val vh = where.getDouble("vh")
+        if (where.optDouble("bw") > 0.0 && where.optDouble("bh") > 0.0) {
+            BrowserAgentIndicator.select(tab.id,
+                (where.optDouble("bx") / vw).toFloat(), (where.optDouble("by") / vh).toFloat(),
+                (where.optDouble("bw") / vw).toFloat(), (where.optDouble("bh") / vh).toFloat(),
+                short(where.optString("desc")))
+        }
+        val valueText = value?.toString().orEmpty()
+        val secret = where.optString("desc").lowercase().let { "password" in it || "contraseña" in it || "secret" in it }
+        BrowserAgentIndicator.typing(tab.id, valueText, secret, summary(args))
         val before = pageState(tab)
         val r = agent(context, tab, "formInput", ref, value)
         BrowserAgentIndicator.click(tab.id)
@@ -1355,7 +1414,11 @@ object BrowserMcp {
     /** Shows the agent cursor travelling to [t] and gives the user a moment to see it. */
     private suspend fun showPointer(tab: BrowserTabSession, t: Target, label: String) {
         BrowserAgentIndicator.moveTo(tab.id, t.x / t.vw, t.y / t.vh, label)
-        if (tab.isOnScreen) delay(230)
+        if (t.bw > 0.0 && t.bh > 0.0) {
+            BrowserAgentIndicator.select(tab.id, (t.bx / t.vw).toFloat(), (t.by / t.vh).toFloat(),
+                (t.bw / t.vw).toFloat(), (t.bh / t.vh).toFloat(), t.desc)
+        }
+        if (tab.isOnScreen || BrowserViewerController.isShowingTab(tab.id)) delay(230)
     }
 
     /** Short name for captions: `button "Sign in to your account"` -> `Sign in to your acco…`. */

@@ -54,6 +54,7 @@ object ChatEngine {
     @Synchronized
     fun postUser(chatId: String, text: String, replyTo: Long? = null) {
         val chat0 = c.db.chat(chatId) ?: return
+        ai.antigem.ui.browser.viewer.BrowserViewerController.resetTurn()
         val chat = if (chat0.kind == ChatKind.SIDE) chat0.copy(kind = ChatKind.GROUP, hostId = chat0.memberIds.firstOrNull()).also { c.db.putChat(it) } else chat0
         // "/task @Raj fix the login": a task for that member (or the host), its card in this chat
         if (text.trimStart().startsWith("/task ", true)) {

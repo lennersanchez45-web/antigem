@@ -87,6 +87,7 @@ internal fun ChatFrame(
     footer: @Composable ColumnScope.() -> Unit,
     suggestions: @Composable BoxScope.(belowHeader: Modifier) -> Unit,
     historyOpen: Boolean = false,
+    viewerVisible: Boolean = false,
     body: @Composable BoxScope.(ChatViewport) -> Unit
 ) {
     val surface = MaterialTheme.colorScheme.surface
@@ -137,6 +138,8 @@ internal fun ChatFrame(
                                 layout(child.width, child.height) { child.place(0, 0) }
                             }) { suggestions(Modifier) }
                         }
+                        // Live browser viewer: appears above the composer only while the agent browses or previews.
+                        ai.antigem.ui.browser.viewer.BrowserViewerHost(viewerVisible && !expanded)
                         footer()
                     }
                 }

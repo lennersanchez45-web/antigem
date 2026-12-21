@@ -13,6 +13,7 @@
 #   bash arenita-browser.sh estado     # qué hay instalado y cuánto ocupa
 #   bash arenita-browser.sh prueba [url]  # abre la página y guarda captura
 #   bash arenita-browser.sh config     # datos para usarlo en tu código
+#   bash arenita-browser.sh visor [url] # navegador real por WebSocket para el visor del chat
 set -uo pipefail
 
 DIR="${ARENITA_BROWSER_DIR:-$HOME/arenita-browser}"
@@ -23,6 +24,17 @@ XTRADEB_KEY_FINGERPRINT="5301FA4FD93244FBC6F6149982BB6851C64F6880"
 
 say() { printf '%s\n' "$*"; }
 die() { printf 'Error: %s\n' "$*" >&2; exit 1; }
+
+# Dónde vive el módulo del visor en vivo (repo, bin de la app o copia en ~).
+viewer_source() {
+  local self_dir src
+  self_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)"
+  for src in "$self_dir/arenita-browser-viewer.mjs" "$self_dir/arenita-browser-viewer" \
+             "$HOME/arenita-browser-viewer.mjs" "$HOME/arenita-browser/arenita-browser-viewer.mjs"; do
+    if [ -n "$src" ] && [ -f "$src" ]; then printf '%s\n' "$src"; return 0; fi
+  done
+  return 1
+}
 
 chromium_bin() {
   local c
@@ -174,6 +186,10 @@ try {
 }
 JS
   say "Proyecto listo en $DIR"
+  local vsrc
+  if vsrc="$(viewer_source)" && [ "$vsrc" != "$DIR/arenita-browser-viewer.mjs" ]; then
+    cp -f "$vsrc" "$DIR/arenita-browser-viewer.mjs"
+  fi
 }
 
 instalar() {
@@ -202,11 +218,23 @@ estado() {
   fi
   [ -d "$DIR" ] && say "Ocupa:       $(du -sh "$DIR" 2>/dev/null | cut -f1) en $DIR"
   say "Visible:     para navegar a la vista usá el navegador integrado de Arenita; esto es headless para agentes."
+  say "Visor vivo:  bash arenita-browser.sh visor [url]  (WebSocket + Chromium real para el visor del chat)"
 }
 
 prueba() {
   [ -d "$DIR/node_modules/playwright-core" ] || die "primero: bash arenita-browser.sh instalar"
   ( cd "$DIR" && node prueba.mjs "${1:-}" )
+}
+
+# Visor en vivo: Chromium real + WebSocket (el agente/la app se conectan para ver la página en el chat).
+visor() {
+  [ -d "$DIR/node_modules/playwright-core" ] || die "primero: bash arenita-browser.sh instalar"
+  local vsrc
+  if vsrc="$(viewer_source)" && [ "$vsrc" != "$DIR/arenita-browser-viewer.mjs" ]; then
+    cp -f "$vsrc" "$DIR/arenita-browser-viewer.mjs"
+  fi
+  [ -f "$DIR/arenita-browser-viewer.mjs" ] || die "falta arenita-browser-viewer.mjs; corré: bash arenita-browser.sh preparar"
+  ( cd "$DIR" && node arenita-browser-viewer.mjs "$@" )
 }
 
 config() {
@@ -221,6 +249,12 @@ En tu código (Node):
   await page.screenshot({ path: "captura.png" });
   await browser.close();
 Modo ligero (menos datos):  ARENITA_BROWSER_LIGERO=1 node tu-script.mjs
+Visor en vivo (WebSocket + pantalla real para el visor del chat):
+  bash arenita-browser.sh visor [url] [--port 8765] [--host 127.0.0.1]
+  import { startViewerSidecar } from "$DIR/arenita-browser-viewer.mjs";
+  const visor = await startViewerSidecar({ url: "https://example.com", port: 8765 });
+  await visor.click(120, 340); await visor.type("hola"); await visor.scroll(0, 400);
+  await visor.navigate("https://example.org"); await visor.stop();
 No instales el paquete "playwright" completo: descarga 3 navegadores.
 EOF
 }
@@ -230,6 +264,7 @@ case "${1:-ayuda}" in
   preparar) preparar ;;
   estado|status) estado ;;
   prueba|test) shift; prueba "${1:-}" ;;
+  visor|viewer|vivo) shift; visor "$@" ;;
   config) config ;;
-  *) say "Uso: bash arenita-browser.sh instalar|estado|prueba [url]|config" ;;
+  *) say "Uso: bash arenita-browser.sh instalar|estado|prueba [url]|visor [url]|config" ;;
 esac

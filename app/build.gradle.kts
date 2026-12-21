@@ -459,6 +459,9 @@ val copyScriptsToAssets = tasks.register<Copy>("copyScriptsToAssets") {
   from(layout.projectDirectory.file("../scripts/arenita-browser.sh")) {
     rename { "arenita-browser" }
   }
+  from(layout.projectDirectory.file("../scripts/arenita-browser-viewer.mjs")) {
+    rename { "arenita-browser-viewer" }
+  }
   into(layout.projectDirectory.dir("src/main/assets/bin"))
 }
 

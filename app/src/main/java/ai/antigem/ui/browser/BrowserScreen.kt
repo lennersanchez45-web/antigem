@@ -802,6 +802,8 @@ fun BrowserScreen(
                 key(tab.id) {
                     val isActive = tab.id == activeTabId
                     val tabOnScreen = isActive && isVisible && !isHomePage && !showTabOverview
+                    // While the chat viewer hosts this tab's WebView, the browser screen must not re-parent or pause it.
+                    val viewerOwnsTab = ai.antigem.ui.browser.viewer.BrowserViewerController.ownsTab(tab.id)
                     SideEffect {
                         tab.isOnScreen = tabOnScreen
                     }
@@ -822,29 +824,37 @@ fun BrowserScreen(
                     ) {
                         AndroidView(
                             factory = { ctx ->
-                                val wv = sessionManager.ensureWebViewAttached(ctx, tab, isDarkTheme)
-                                (wv.parent as? ViewGroup)?.removeView(wv)
-                                wv.layoutParams = ViewGroup.LayoutParams(
-                                    ViewGroup.LayoutParams.MATCH_PARENT,
-                                    ViewGroup.LayoutParams.MATCH_PARENT
-                                )
-                                // a plain container (no swipe-to-refresh) the tab's WebView is moved into
-                                android.widget.FrameLayout(ctx).apply {
+                                val container = android.widget.FrameLayout(ctx).apply {
                                     layoutParams = ViewGroup.LayoutParams(
                                         ViewGroup.LayoutParams.MATCH_PARENT,
                                         ViewGroup.LayoutParams.MATCH_PARENT
                                     )
-                                    addView(wv)
                                 }
-                            },
-                            update = { container ->
-                                val wv = sessionManager.ensureWebViewAttached(container.context, tab, isDarkTheme)
-                                if (wv.parent != container) {
+                                if (!viewerOwnsTab) {
+                                    val wv = sessionManager.ensureWebViewAttached(ctx, tab, isDarkTheme)
                                     (wv.parent as? ViewGroup)?.removeView(wv)
-                                    container.removeAllViews()
+                                    wv.layoutParams = ViewGroup.LayoutParams(
+                                        ViewGroup.LayoutParams.MATCH_PARENT,
+                                        ViewGroup.LayoutParams.MATCH_PARENT
+                                    )
+                                    // a plain container (no swipe-to-refresh) the tab's WebView is moved into
                                     container.addView(wv)
                                 }
-                                tab.webView = wv
+                                container
+                            },
+                            update = { container ->
+                                if (viewerOwnsTab) {
+                                    // The chat viewer hosts this WebView: let go of it instead of re-parenting it.
+                                    val held = tab.webView
+                                    if (held != null && held.parent === container) container.removeAllViews()
+                                } else {
+                                    val wv = sessionManager.ensureWebViewAttached(container.context, tab, isDarkTheme)
+                                    if (wv.parent != container) {
+                                        (wv.parent as? ViewGroup)?.removeView(wv)
+                                        container.removeAllViews()
+                                        container.addView(wv)
+                                    }
+                                    tab.webView = wv
                                 // the page inside a WebView isn't in Compose's tree: hide a background tab's (or one under
                                 // the page overview) from TalkBack here
                                 container.importantForAccessibility =
@@ -862,10 +872,11 @@ fun BrowserScreen(
                                     tab.scrollY = scrollY
                                 }
 
-                                if (isActive && isVisible && !isHomePage) {
+                                if (tabOnScreen) {
                                     wv.onResume()
                                 } else if (!tab.isBackgroundActive) {
                                     wv.onPause()
+                                }
                                 }
                             },
                             onRelease = { container ->
