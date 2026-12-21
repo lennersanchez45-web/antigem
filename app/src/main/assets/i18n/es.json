@@ -13366,7 +13366,10 @@
     "teams.multiAgent.turnOffMultiAgent": "Desactivar multi-agente (por turnos)",
     "teams.multiAgent.projectFolder": "Carpeta del proyecto…",
     "teams.multiAgent.changeProjectFolder": "Cambiar carpeta del proyecto…",
-    "teams.multiAgent.folderExplanation": "Los miembros de este chat trabajan en esta carpeta en sus próximos turnos. Al cambiarla se inician sesiones nuevas de los agentes en la nueva carpeta."
+    "teams.multiAgent.folderExplanation": "Los miembros de este chat trabajan en esta carpeta en sus próximos turnos. Al cambiarla se inician sesiones nuevas de los agentes en la nueva carpeta.",
+    "teams.multiAgent.parallelWarning": "Importante: dale a cada agente archivos o carpetas distintos (por ejemplo: «vos tocá solo ui/, vos solo data/»). Si dos agentes editan los mismos archivos a la vez, uno puede pisar el trabajo del otro.",
+    "teams.multiAgent.gitReminder": "Esta carpeta es un repositorio git: revisa git status y haz commit entre rondas para que cualquier choque sea fácil de ver y revertir.",
+    "teams.multiAgent.notGitReminder": "Esta carpeta no es un repositorio git: usa git o haz una copia de seguridad para poder revertir cambios."
   },
   "sources": {
     "common.ok": "9dc",
@@ -26396,6 +26399,9 @@
     "teams.multiAgent.turnOffMultiAgent": "effbe467",
     "teams.multiAgent.projectFolder": "7cc30751",
     "teams.multiAgent.changeProjectFolder": "4ace6b21",
-    "teams.multiAgent.folderExplanation": "9f530fac"
+    "teams.multiAgent.folderExplanation": "9f530fac",
+    "teams.multiAgent.parallelWarning": "c05ce68b",
+    "teams.multiAgent.gitReminder": "a59e39b7",
+    "teams.multiAgent.notGitReminder": "4ee773a5"
   }
 }

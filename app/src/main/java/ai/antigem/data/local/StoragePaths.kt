@@ -66,6 +66,15 @@ object StoragePaths {
         return runCatching { DocumentsContract.buildDocumentUri(EXTERNAL, "primary:$rel") }.getOrNull()
     }
 
+    /** True when [path] is inside a git repository (checks .git in the folder and its parents). */
+    fun isGitRepo(path: String): Boolean {
+        var dir = runCatching { java.io.File(path.trim()) }.getOrNull() ?: return false
+        while (true) {
+            if (java.io.File(dir, ".git").exists()) return true
+            dir = dir.parentFile ?: return false
+        }
+    }
+
     /** [path] as the user sees it in the Files app: "Download/Antigem/backups" on main storage, else the path. */
     fun shortPath(path: String): String {
         val p = path.trimEnd('/')

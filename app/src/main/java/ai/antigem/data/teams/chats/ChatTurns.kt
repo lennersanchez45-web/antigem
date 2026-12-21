@@ -108,9 +108,12 @@ object ChatTurns {
             appendLine(header(m, chat))
             appendLine()
             if (chat.parallel) {
-                val dir = chat.folder?.takeIf { it.isNotBlank() }?.let { "the project folder $it" } ?: "the same project"
+                val folder = chat.folder?.takeIf { it.isNotBlank() }
+                val dir = folder?.let { "the project folder $it" } ?: "the same project"
+                val git = folder != null && ai.antigem.data.local.StoragePaths.isGitRepo(folder)
                 appendLine("Multi-agent mode: you and your colleagues are answering at the same time and work on $dir. " +
-                    "Work on your own part without waiting for the others, avoid undoing their changes, and in your reply briefly say what you changed and which files you touched.")
+                    "Work on your own part without waiting for the others, avoid undoing their changes, and in your reply briefly say what you changed and which files you touched." +
+                    (if (git) " This folder is a git repository: check `git status` before editing and never discard or overwrite your colleagues' changes." else ""))
                 appendLine()
             }
             if (shown.isNotEmpty()) {

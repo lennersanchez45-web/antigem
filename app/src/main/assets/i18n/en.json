@@ -13354,7 +13354,10 @@
     "teams.multiAgent.turnOffMultiAgent": "Turn off multi-agent (take turns)",
     "teams.multiAgent.projectFolder": "Project folder…",
     "teams.multiAgent.changeProjectFolder": "Change project folder…",
-    "teams.multiAgent.folderExplanation": "The members of this chat work in this folder on their next turns. Changing it starts fresh agent sessions in the new folder."
+    "teams.multiAgent.folderExplanation": "The members of this chat work in this folder on their next turns. Changing it starts fresh agent sessions in the new folder.",
+    "teams.multiAgent.parallelWarning": "Important: give each agent different files or folders (for example \"you only touch ui/, you only data/\"). If two agents edit the same files at the same time, one can overwrite the other's work.",
+    "teams.multiAgent.gitReminder": "This folder is a git repository: run git status and commit between rounds so any clash is easy to see and undo.",
+    "teams.multiAgent.notGitReminder": "This folder is not a git repository: use git or make a backup so you can undo changes."
   },
   "notes": {
     "settings.language.aiOff": "Segmented button: the agent picks its reply language",

@@ -75,6 +75,7 @@ fun MultiAgentDialog(onDismiss: () -> Unit, onCreated: (String) -> Unit) {
         slots = slots.mapIndexed { i, s -> if (i == index) change(s) else s }
     }
     val total = picked.size + slots.size
+    val isGit = remember(folder.trim()) { folder.trim().isNotEmpty() && StoragePaths.isGitRepo(folder.trim()) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -84,6 +85,14 @@ fun MultiAgentDialog(onDismiss: () -> Unit, onCreated: (String) -> Unit) {
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 Text(L.teams.multiAgent.explanation, style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f),
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                ) {
+                    Text(L.teams.multiAgent.parallelWarning, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.padding(10.dp))
+                }
                 OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text(L.teams.team.nameOptional) },
                     singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
                 OutlinedTextField(value = folder, onValueChange = { folder = it }, label = { Text(L.teams.multiAgent.sharedProjectFolder) },
@@ -95,6 +104,13 @@ fun MultiAgentDialog(onDismiss: () -> Unit, onCreated: (String) -> Unit) {
                         Text(L.teams.multiAgent.chooseFolder)
                     }
                     if (folder.isNotBlank()) TextButton(onClick = { folder = "" }) { Text(L.teams.multiAgent.clearFolder) }
+                }
+                if (folder.isNotBlank()) {
+                    Text(
+                        if (isGit) "🔀 " + L.teams.multiAgent.gitReminder else "⚠ " + L.teams.multiAgent.notGitReminder,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (isGit) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
+                    )
                 }
                 if (members.isNotEmpty()) {
                     Text(L.teams.multiAgent.existingMembers, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
@@ -211,6 +227,7 @@ fun MultiAgentDialog(onDismiss: () -> Unit, onCreated: (String) -> Unit) {
 @Composable
 fun ProjectFolderDialog(current: String?, onDismiss: () -> Unit, onSave: (String?) -> Unit) {
     var folder by remember { mutableStateOf(current.orEmpty()) }
+    val isGit = remember(folder.trim()) { folder.trim().isNotEmpty() && StoragePaths.isGitRepo(folder.trim()) }
     val picker = rememberFilePickerLauncher(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) StoragePaths.treeUriToPath(uri)?.let { folder = it }
     }
@@ -230,6 +247,13 @@ fun ProjectFolderDialog(current: String?, onDismiss: () -> Unit, onSave: (String
                         Text(L.teams.multiAgent.chooseFolder)
                     }
                     if (folder.isNotBlank()) TextButton(onClick = { folder = "" }) { Text(L.teams.multiAgent.clearFolder) }
+                }
+                if (folder.isNotBlank()) {
+                    Text(
+                        if (isGit) "🔀 " + L.teams.multiAgent.gitReminder else "⚠ " + L.teams.multiAgent.notGitReminder,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (isGit) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
+                    )
                 }
             }
         },

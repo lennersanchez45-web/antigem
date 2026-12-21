@@ -98,10 +98,12 @@ object ChatEngine {
         val round = Round(chat.id, seq, pick.everyone, pick.responders.toSet())
         if (chat.parallel && pick.responders.size > 1) {
             round.parallel = true
+            val git = chat.folder?.takeIf { it.isNotBlank() }?.let { ai.antigem.data.local.StoragePaths.isGitRepo(it) } == true
+            val why = "The user started a multi-agent turn: ${pick.responders.size} agents are working at once" +
+                (chat.folder?.takeIf { it.isNotBlank() }?.let { " on the shared project folder $it." } ?: " on the project.") +
+                " Do your own part without waiting for the others, avoid undoing their changes, and report what you changed and which files you touched." +
+                (if (git) " The folder is a git repository: check `git status` and don't overwrite your colleagues' work." else "")
             pick.responders.forEach { id ->
-                val why = "The user started a multi-agent turn: ${pick.responders.size} agents are working at once" +
-                    (chat.folder?.takeIf { it.isNotBlank() }?.let { " on the shared project folder $it." } ?: " on the project.") +
-                    " Do your own part without waiting for the others, avoid undoing their changes, and report what you changed and which files you touched."
                 round.speaking.add(id)
                 c.post(Letter(id = "l_" + UUID.randomUUID().toString().take(12), to = id, kind = "message", chatId = chat.id,
                     from = "core", text = why, priority = 2, rootId = round.userSeq.toString()))
