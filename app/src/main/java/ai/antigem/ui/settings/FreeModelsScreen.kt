@@ -1,6 +1,7 @@
 package ai.antigem.ui.settings
 
 import ai.antigem.data.local.LocalEnvironmentManager
+import ai.antigem.ui.components.FreeModelsPanel
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.*
@@ -19,8 +20,9 @@ import kotlinx.coroutines.launch
 internal fun FreeModelsScreen() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var log by remember { mutableStateOf("Tocá Instalar FreeLLMAPI para empezar. Después Iniciar y abrí su panel para conectar tus cuentas gratis (Groq, Gemini, OpenRouter…).") }
+    var log by remember { mutableStateOf("") }
     var running by remember { mutableStateOf(false) }
+    var advanced by remember { mutableStateOf(false) }
 
     fun run(vararg args: String) {
         if (running) return
@@ -39,22 +41,11 @@ internal fun FreeModelsScreen() {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Modelos gratis", style = MaterialTheme.typography.headlineSmall)
-        Text(
-            "FreeLLMAPI y OmniRoute juntan las cuotas gratis de tus cuentas tras un solo endpoint local. " +
-                "No regalan tokens: sin conectar al menos una cuenta gratis no hay modelos. " +
-                "Sirven para OpenCode, Claude Code y Codex. Antigravity sigue con tu cuenta de Google."
-        )
-        Button(onClick = { run("instalar", "freellmapi") }, enabled = !running, modifier = Modifier.fillMaxWidth()) {
-            Text("Instalar FreeLLMAPI (recomendado, liviano)")
+        FreeModelsPanel()
+        TextButton(onClick = { advanced = !advanced }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (advanced) "Ocultar opciones avanzadas" else "Opciones avanzadas (OmniRoute y Arena)")
         }
-        Button(onClick = { run("iniciar", "freellmapi") }, enabled = !running, modifier = Modifier.fillMaxWidth()) {
-            Text("Iniciar FreeLLMAPI")
-        }
-        OutlinedButton(
-            onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("http://127.0.0.1:3001"))) },
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("Abrir panel FreeLLMAPI (conectar cuentas)") }
+        if (!advanced) return@Column
         OutlinedButton(onClick = { run("instalar", "omniroute") }, enabled = !running, modifier = Modifier.fillMaxWidth()) {
             Text("Instalar OmniRoute (más pesado)")
         }

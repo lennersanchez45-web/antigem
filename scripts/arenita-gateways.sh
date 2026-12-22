@@ -98,9 +98,10 @@ instalar_freellmapi() {
     git -C "$FLM_DIR" pull --ff-only || true
   fi
   decir "Instalando dependencias de FreeLLMAPI (puede tardar varios minutos)…"
-  ( cd "$FLM_DIR" && npm install --no-audit --no-fund )
+  # --include=dev: sin esto npm puede omitir tsc y la compilación falla (código 127).
+  ( cd "$FLM_DIR" && npm install --include=dev --no-audit --no-fund --workspace server --workspace shared )
   decir "Compilando FreeLLMAPI…"
-  ( cd "$FLM_DIR" && npm run build )
+  ( cd "$FLM_DIR" && npm run build -w server )
   asegurar_env_freellmapi
   decir "FreeLLMAPI listo para arrancar con: $0 iniciar freellmapi"
 }
