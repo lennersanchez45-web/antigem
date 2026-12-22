@@ -121,7 +121,7 @@ internal object DesktopAgentLogoPainter : AgentLogoPainter {
         AgentKind.OPENCODE -> if (onDark) "/logos/agent_logo_opencode_on_dark.png" else "/logos/agent_logo_opencode_on_light.png"
         AgentKind.CODEX -> "/logos/agent_logo_codex.png"
         AgentKind.DSH -> "/logos/agent_logo_deepseek_harness.png"
-        AgentKind.LOCAL -> null
+        AgentKind.ALPHACODE, AgentKind.LOCAL -> null
     }
 
     internal fun loadBitmap(agent: AgentKind, onDark: Boolean): ImageBitmap? {

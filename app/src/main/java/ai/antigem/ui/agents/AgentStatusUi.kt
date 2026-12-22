@@ -320,6 +320,42 @@ fun dshStatusEntry(
     }
 }
 
+data class AlphaCodeStatus(
+    val installed: Boolean = false,
+    val version: String? = null,
+    val error: String? = null,
+    val installing: Boolean = false
+)
+
+fun alphaCodeStatusEntry(
+    status: AlphaCodeStatus?,
+    serverRestarting: Boolean = false,
+    onSetup: () -> Unit,
+    onRestartServer: () -> Unit,
+    onRetry: () -> Unit
+): AgentStatusEntry {
+    if (serverRestarting) {
+        return AgentStatusEntry(AgentKind.ALPHACODE, L.common.restarting, SystemStatus.STARTING.dotColor, L.agents.agentStatusUi.theLocalServerIsRestarting, pending = true)
+    }
+    if (status?.installing == true) {
+        return AgentStatusEntry(AgentKind.ALPHACODE, "Installing", SystemStatus.STARTING.dotColor, "Downloading AlphaCode…", pending = true)
+    }
+    val installed = status?.installed == true
+    return if (installed) {
+        AgentStatusEntry(AgentKind.ALPHACODE, L.common.ready, SystemStatus.READY.dotColor, status?.version?.takeIf { it.isNotBlank() }?.let { "AlphaCode $it" }, isReady = true)
+    } else {
+        AgentStatusEntry(
+            AgentKind.ALPHACODE,
+            "Not installed",
+            ClaudeStatus.ERROR.dotColor,
+            status?.error ?: "AlphaCode is not installed yet",
+            AgentStatusAction(L.common.install, onSetup),
+            isReady = false
+        )
+    }
+}
+
+
 fun claudePlanLabel(raw: String): String = when (raw.lowercase()) {
     "pro" -> L.agents.agentStatusUi.pro
     "max" -> L.agents.agentStatusUi.max
@@ -432,8 +468,9 @@ fun AgentStatusIndicator(
     val openCode = entries.find { it.agent == AgentKind.OPENCODE }
     val codex = entries.find { it.agent == AgentKind.CODEX }
     val dsh = entries.find { it.agent == AgentKind.DSH }
+    val alpha = entries.find { it.agent == AgentKind.ALPHACODE }
     // one slice per enabled agent
-    val colors = listOfNotNull(agy, claude, openCode, codex, dsh).map { it.color }
+    val colors = listOfNotNull(agy, claude, openCode, codex, dsh, alpha).map { it.color }
     Box(
         modifier = modifier
             .a11yMinTouchTarget(talkBackOn)

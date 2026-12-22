@@ -292,6 +292,7 @@ object Troubleshoot {
         AgentKind.CODEX -> L.common.codex
         AgentKind.LOCAL -> "On-device"
         AgentKind.DSH -> L.common.deepseekHarness
+        AgentKind.ALPHACODE -> "AlphaCode"
     }
 
     // ---- network --------------------------------------------------------------------------------------------------
@@ -655,7 +656,8 @@ object Troubleshoot {
         val client = AgyBridgeService.instance.client.newBuilder()
             .readTimeout(30, TimeUnit.SECONDS).callTimeout(35, TimeUnit.SECONDS).build()
         val kinds = listOf(AgentKind.AGY to "/api/agy/cli", AgentKind.CLAUDE to "/api/claude/status",
-            AgentKind.OPENCODE to "/api/opencode/status", AgentKind.CODEX to "/api/codex/status", AgentKind.DSH to "/api/dsh/status")
+            AgentKind.OPENCODE to "/api/opencode/status", AgentKind.CODEX to "/api/codex/status", AgentKind.DSH to "/api/dsh/status",
+            AgentKind.ALPHACODE to "/api/alphacode/status")
         kinds.filter { it.first in f.agentsOn }.map { (kind, path) ->
             async {
                 val on = kind in f.agentsOn
@@ -694,6 +696,7 @@ object Troubleshoot {
                 AgentKind.CODEX -> Kind.CODEX
                 AgentKind.DSH -> Kind.DSH
                 // (not a server agent: never in the list above)
+                AgentKind.ALPHACODE -> Kind.AGY
                 AgentKind.LOCAL -> Kind.AGY
             }
             Section(kindOf, agentName(kind), rows, if (logLines.isNotEmpty()) listOf(Lines(T.recentOutput, maskLines(logLines, 60))) else emptyList())

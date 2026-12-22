@@ -8,6 +8,8 @@ enum class AgentKind {
     CODEX,
     /** DeepSeek Harness (npm @deepseek-ai/dsh), run by the bridge: any provider, custom ones included (data/agent/dsh). */
     DSH,
+    /** AlphaCode (github.com/dragonked2/alphacode), installed by the bridge and launched as an interactive terminal agent. */
+    ALPHACODE,
     /** On-device models run by the app itself (LiteRT-LM): plain chat, no tools (data/agent/local). Last in every list. */
     LOCAL
 }

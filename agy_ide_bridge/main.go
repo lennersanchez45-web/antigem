@@ -22,6 +22,7 @@ import (
 	// DNS for Android (no /etc/resolv.conf there); a package so `go build main.go` includes it too
 	"gemini-server/pkg/androiddns"
 	// Let's Encrypt roots for Android 7.0 (its system store has none); see pkg/androidcerts
+	"gemini-server/pkg/alphacode"
 	"gemini-server/pkg/androidcerts"
 	"gemini-server/pkg/attention"
 	"gemini-server/pkg/checkpoint"
@@ -58,6 +59,7 @@ Flags:
   --opencode-bin <path>     Custom path to the OpenCode CLI (default: opencode on PATH or ~/.opencode/bin)
   --codex-bin <path>        Custom path to the Codex CLI (default: codex on PATH or ~/.local/bin)
   --dsh-bin <path>          Custom DeepSeek Harness dsh executable (default: the app-installed one in ~/.local/share/dsh)
+  --alphacode-bin <path>    Custom AlphaCode executable (default: the app-installed one in ~/.local/share/alphacode)
   -t, --token <token>       12-character security token for API & AGY CSRF obfuscation
                             (without it: the one saved in ~/.antigem_bridge/csrf_token.txt, or a new one)
   --show-token              Print the full token in the banner even when the output is not a terminal
@@ -73,6 +75,7 @@ Flags:
   --no-opencode             Disable OpenCode (no /api/opencode endpoints, never runs the opencode CLI)
   --no-codex                Disable Codex (no /api/codex endpoints, never runs the codex CLI)
   --no-dsh                  Disable DeepSeek Harness (no /api/dsh endpoints, never runs dsh)
+  --no-alphacode            Disable AlphaCode (no /api/alphacode endpoints)
   --no-agy-patch            Never patch the agy binary (desktop): the hub keeps the standard x-codeium-csrf-token header
   --no-telemetry            Block AGY hub Clearcut uploads through an authenticated loopback proxy
   --agy-data-dir <name>     agy history folder under ~/.gemini (default antigravity-cli; antigravity, antigravity-ide)
@@ -85,7 +88,7 @@ Flags:
   --link-ipc                Authenticated inherited pipes (requires --link-only)
   --link-only               Private lifecycle control only, allow in-process promotion
   --headless                Noninteractive bridge with a dedicated Link UDP bind
-  --headless-agents <list>  Required with --headless: none or comma-separated agy,claude,codex,opencode,dsh
+  --headless-agents <list>  Required with --headless: none or comma-separated agy,claude,codex,opencode,dsh,alphacode
   --headless-root ro:/path|rw:/path  Explicit workspace root, repeatable (agents need a writable default)
   --headless-version <version>       Refuse a different bridge version at startup
   --link-state <directory>  Absolute private installation directory (required for managed roles)
@@ -249,6 +252,8 @@ func run(options devicelink.Options, args []string) int {
 	var noCodex bool
 	var customDshBin string
 	var noDsh bool
+	var customAlphaCodeBin string
+	var noAlphaCode bool
 	var noAgyPatch bool
 	var noTelemetry bool
 	var providerSocket string
@@ -331,6 +336,15 @@ func run(options devicelink.Options, args []string) int {
 			}
 		case arg == "--no-dsh":
 			noDsh = true
+		case strings.HasPrefix(arg, "--alphacode-bin="):
+			customAlphaCodeBin = strings.TrimPrefix(arg, "--alphacode-bin=")
+		case arg == "--alphacode-bin":
+			if i+1 < len(args) {
+				customAlphaCodeBin = args[i+1]
+				i++
+			}
+		case arg == "--no-alphacode":
+			noAlphaCode = true
 		case arg == "--no-agy-patch":
 			noAgyPatch = true
 		case arg == "--agy-data-dir":
@@ -517,7 +531,7 @@ func run(options devicelink.Options, args []string) int {
 	if runLogFile != nil {
 		h.RunLogPath = runLogFile.Path
 	}
-	for name, off := range map[string]bool{"antigravity": skipHub, "claude": noClaude, "opencode": noOpenCode, "codex": noCodex, "dsh": noDsh} {
+	for name, off := range map[string]bool{"antigravity": skipHub, "claude": noClaude, "opencode": noOpenCode, "codex": noCodex, "dsh": noDsh, "alphacode": noAlphaCode} {
 		if off {
 			h.AgentsOff = append(h.AgentsOff, name)
 		}
@@ -576,6 +590,20 @@ func run(options devicelink.Options, args []string) int {
 		dshMgr = dsh.NewManager(cfg.HomeDir, cfg.WorkspaceDir, customDshBin)
 		mux.Handle("/api/dsh/", dshMgr)
 	}
+
+	// AlphaCode: terminal coding agent (github.com/dragonked2/alphacode), installed by bridge and launched in app terminal.
+	var alphaCodeMgr *alphacode.Manager
+	if noAlphaCode {
+		mux.HandleFunc("/api/alphacode/", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte(`{"success":false,"disabled":true,"error":"AlphaCode is turned off in the app"}`))
+		})
+	} else {
+		alphaCodeMgr = alphacode.NewManager(cfg.HomeDir, cfg.WorkspaceDir, customAlphaCodeBin)
+		mux.Handle("/api/alphacode/", alphaCodeMgr)
+	}
+	_ = alphaCodeMgr
 
 	// What every Claude / OpenCode / Codex / DeepSeek Harness chat waits for and how its turns end, sent to the app over /ws as it
 	// changes (its notifications, in-app banner and floating pet), and answers given outside the chat

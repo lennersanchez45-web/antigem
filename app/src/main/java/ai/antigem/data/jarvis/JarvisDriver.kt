@@ -38,6 +38,7 @@ object JarvisDriver {
         if (onScreen(id) && vm.currentConversation.value?.agent == agent && vm.isCurrentChatActivelyRunning.value) return true
         return when (agent) {
             AgentKind.LOCAL -> vm.localBackend.isStreaming.value && onScreen(id)
+            AgentKind.ALPHACODE -> false
             AgentKind.DSH -> dsh[id]?.isCurrentChatActivelyRunning?.value == true ||
                 vm.dshBackend.conversations.value.any { it.id == id && it.isRunning }
             AgentKind.CLAUDE -> claude[id]?.isCurrentChatActivelyRunning?.value == true ||
@@ -57,7 +58,7 @@ object JarvisDriver {
     fun ensure(id: String) {
         if (!JarvisController.isAttached || onScreen(id)) return
         when (agentOf(id)) {
-            AgentKind.LOCAL -> Unit
+            AgentKind.LOCAL, AgentKind.ALPHACODE -> Unit
             AgentKind.DSH -> dsh.getOrPut(id) { newDsh().also { it.selectConversation(id) } }
             AgentKind.CLAUDE -> claude.getOrPut(id) { newClaude().also { it.selectConversation(id) } }
             AgentKind.OPENCODE -> openCode.getOrPut(id) { newOpenCode().also { it.selectConversation(id) } }
@@ -114,6 +115,7 @@ object JarvisDriver {
         val screenFree = onScreen(id) && vm.currentConversation.value?.agent == agent && vm.attachments.value.isEmpty()
         when (agent) {
             AgentKind.LOCAL -> if (screenFree) vm.localBackend.sendMessage(text) else error("Open the on-device chat first: it only runs while it is on screen.")
+            AgentKind.ALPHACODE -> error("AlphaCode runs in the embedded terminal; open its terminal tab to chat with it.")
             AgentKind.DSH -> if (screenFree) vm.dshBackend.sendMessage(text) else {
                 val fresh = !dsh.containsKey(id)
                 val b = dsh.getOrPut(id) { newDsh().also { it.selectConversation(id) } }
@@ -150,6 +152,7 @@ object JarvisDriver {
     suspend fun stop(id: String) {
         when (agentOf(id)) {
             AgentKind.LOCAL -> if (onScreen(id)) vm.localBackend.stopStreaming()
+            AgentKind.ALPHACODE -> Unit
             AgentKind.DSH -> (dsh[id] ?: vm.dshBackend).interrupt(id)
             AgentKind.CLAUDE -> {
                 if (onScreen(id) && vm.currentConversation.value?.agent == AgentKind.CLAUDE) vm.claudeBackend.stopStreaming()
@@ -174,6 +177,7 @@ object JarvisDriver {
         AgentKind.OPENCODE -> if (onScreen(id) && vm.currentConversation.value?.agent == AgentKind.OPENCODE) vm.openCodeBackend.messages.value else openCode[id]?.messages?.value
         AgentKind.CODEX -> if (onScreen(id) && vm.currentConversation.value?.agent == AgentKind.CODEX) vm.codexBackend.messages.value else codex[id]?.messages?.value
         AgentKind.AGY -> if (onScreen(id) && vm.currentConversation.value?.agent == AgentKind.AGY) vm.messages.value else null
+        AgentKind.ALPHACODE -> null
     }
 
     /** The tool the chat's current reply is running, if any. */

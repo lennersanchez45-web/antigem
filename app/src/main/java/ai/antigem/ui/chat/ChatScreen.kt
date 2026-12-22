@@ -377,8 +377,11 @@ fun ChatScreen(
     val isLocalChat = currentConv?.agent == ai.antigem.domain.model.AgentKind.LOCAL
     /** A DeepSeek Harness chat (inside the content lambdas use ai.antigem.ui.dsh.isDshChatOnScreen(): capture limit). */
     val isDshChat = currentConv?.agent == ai.antigem.domain.model.AgentKind.DSH
+    /** An AlphaCode chat: its conversation happens in the embedded terminal. */
+    val isAlphaCodeChat = currentConv?.agent == ai.antigem.domain.model.AgentKind.ALPHACODE
+    val alphaCodeState by viewModel.alphaCodeBackend.manager.state.collectAsState()
     /** The chat on screen is Antigravity's (its hub, bridge banners and sign-in apply). */
-    val isAgyChat = !isClaudeChat && !isOpenCodeChat && !isCodexChat && !isLocalChat && !isDshChat
+    val isAgyChat = !isClaudeChat && !isOpenCodeChat && !isCodexChat && !isLocalChat && !isDshChat && !isAlphaCodeChat
     val openCodeBackend = viewModel.openCodeBackend
     val openCodePending by openCodeBackend.pendingPermissions.collectAsState()
     val openCodeState by openCodeBackend.state.collectAsState()
@@ -870,7 +873,21 @@ fun ChatScreen(
             onRetry = { viewModel.dshBackend.retryConnections() }
         )
     } else null
-    val agentEntries = listOfNotNull(agyEntry, claudeEntry, openCodeEntry, codexEntry, dshEntry)
+    val alphaCodeEntry = if (ai.antigem.domain.model.AgentKind.ALPHACODE in enabledAgents) {
+        ai.antigem.ui.agents.alphaCodeStatusEntry(
+            status = ai.antigem.ui.agents.AlphaCodeStatus(
+                installed = alphaCodeState.installed,
+                version = alphaCodeState.version.ifBlank { null },
+                error = alphaCodeState.error,
+                installing = alphaCodeState.busy
+            ),
+            serverRestarting = serverRestarting,
+            onSetup = { viewModel.alphaCodeBackend.manager.startCliJob("install") },
+            onRestartServer = restartLocalServer,
+            onRetry = { viewModel.alphaCodeBackend.manager.refresh() }
+        )
+    } else null
+    val agentEntries = listOfNotNull(agyEntry, claudeEntry, openCodeEntry, codexEntry, dshEntry, alphaCodeEntry)
 
     // Codex's "/" commands that open a screen of the app instead of going to Codex
     val handleCodexCommand: (ai.antigem.data.agent.codex.CodexChatBackend.AppCommand) -> Unit = { cmd ->
@@ -2533,15 +2550,17 @@ fun ChatScreen(
                 else if (ai.antigem.ui.local.isLocalChatOnScreen()) ai.antigem.ui.local.localStateOnScreen() == ai.antigem.data.agent.local.LocalState.READY
                 else if (ai.antigem.ui.dsh.isDshChatOnScreen()) !ai.antigem.ui.dsh.dshStateOnScreen().isBlocking
                 else if (isCodexChat) codexState != ai.antigem.data.agent.codex.CodexState.OFFLINE && codexState != ai.antigem.data.agent.codex.CodexState.NOT_INSTALLED && codexState != ai.antigem.data.agent.codex.CodexState.DISABLED && codexState != ai.antigem.data.agent.codex.CodexState.OUTDATED
+                else if (isAlphaCodeChat) alphaCodeState.installed
                 else if (isOpenCodeChat) !openCodeState.isBlocking else if (isClaudeChat) !claudeState.isBlocking else systemConnectionState.canSend,
             isAuth = when {
-                needsApiModel || ai.antigem.ui.local.isLocalChatOnScreen() || ai.antigem.ui.dsh.isDshChatOnScreen() || isOpenCodeChat -> true
+                needsApiModel || ai.antigem.ui.local.isLocalChatOnScreen() || ai.antigem.ui.dsh.isDshChatOnScreen() || isOpenCodeChat || isAlphaCodeChat -> true
                 isCodexChat -> codexState != CodexState.SIGNED_OUT
                 isClaudeChat -> !claudeChatState.needsSignIn
                 else -> customAgy || systemConnectionState.isAuth
             },
             needsApiModel = needsApiModel,
-            offlineMessage = if (ai.antigem.ui.local.isLocalChatOnScreen()) L.chat.screen.downloadTheRuntimeAndAModel2
+            offlineMessage = if (isAlphaCodeChat) "AlphaCode runs in the embedded terminal — open its terminal tab to chat."
+            else if (ai.antigem.ui.local.isLocalChatOnScreen()) L.chat.screen.downloadTheRuntimeAndAModel2
             else if (ai.antigem.ui.dsh.isDshChatOnScreen()) when (ai.antigem.ui.dsh.dshStateOnScreen()) {
                 ai.antigem.data.agent.dsh.DshState.NOT_INSTALLED -> L.chat.screen.dshIsNotInstalledOnThe
                 ai.antigem.data.agent.dsh.DshState.DISABLED, ai.antigem.data.agent.dsh.DshState.OUTDATED -> L.chat.screen.restartTheServerToUseDsh
@@ -2634,9 +2653,9 @@ fun ChatScreen(
             onAddAttachment = { viewModel.addAttachment(it) },
             onAttachClick = { showAttachmentSelector = true },
             isTranscribingAudio = isTranscribingAudio,
-            speechManager = if (isClaudeChat) viewModel.claudeVoice else if (isCodexChat || isOpenCodeChat || ai.antigem.ui.local.isLocalChatOnScreen() || ai.antigem.ui.dsh.isDshChatOnScreen()) viewModel.codexVoice else viewModel.speechManager,
-            // Claude, Codex, dsh and the on-device chat cannot take audio: a voice note becomes text
-            voiceNotesAsText = isClaudeChat || isCodexChat || ai.antigem.ui.local.isLocalChatOnScreen() || ai.antigem.ui.dsh.isDshChatOnScreen(),
+            speechManager = if (isClaudeChat) viewModel.claudeVoice else if (isCodexChat || isOpenCodeChat || ai.antigem.ui.local.isLocalChatOnScreen() || ai.antigem.ui.dsh.isDshChatOnScreen() || isAlphaCodeChat) viewModel.codexVoice else viewModel.speechManager,
+            // Claude, Codex, dsh, AlphaCode and the on-device chat cannot take audio: a voice note becomes text
+            voiceNotesAsText = isClaudeChat || isCodexChat || ai.antigem.ui.local.isLocalChatOnScreen() || ai.antigem.ui.dsh.isDshChatOnScreen() || isAlphaCodeChat,
             // dictation everywhere (the phone or Claude turns speech into text); voice notes (audio the model
             // hears) only for Antigravity: Claude, Codex, OpenCode and the on-device chat take no audio
             voiceEnabled = true,
@@ -3100,7 +3119,7 @@ fun ChatScreen(
                                     onAction = agyEntry?.action?.onClick ?: openAgyProvider
                                 )
                             }
-                        } else when (if (isClaudeChat || isOpenCodeChat || isCodexChat || ai.antigem.ui.local.isLocalChatOnScreen() || ai.antigem.ui.dsh.isDshChatOnScreen()) null else systemConnectionState.status) {
+                        } else when (if (isClaudeChat || isOpenCodeChat || isCodexChat || ai.antigem.ui.local.isLocalChatOnScreen() || ai.antigem.ui.dsh.isDshChatOnScreen() || isAlphaCodeChat) null else systemConnectionState.status) {
                             ai.antigem.data.remote.SystemStatus.CHECKING_AUTH -> {
                                 ai.antigem.ui.components.NewChatCheckingAuthPromptCard()
                             }

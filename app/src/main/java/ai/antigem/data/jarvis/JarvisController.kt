@@ -591,6 +591,7 @@ object JarvisController {
         AgentKind.CODEX -> "Codex"
         AgentKind.LOCAL -> "On-device"
         AgentKind.DSH -> "DeepSeek Harness"
+        AgentKind.ALPHACODE -> "AlphaCode"
         null -> L.jarvis.controller.theAgent
     }
 
@@ -1601,8 +1602,8 @@ object JarvisController {
                 AgentKind.OPENCODE -> sendOpenCode(prompt)
                 AgentKind.CODEX -> sendCodex(prompt)
                 AgentKind.DSH -> sendDsh(prompt)
-                // (not offered as Jarvis' agent)
-                AgentKind.LOCAL -> sendAgy(prompt)
+                // (not offered as Jarvis' agent; AlphaCode runs in the embedded terminal)
+                AgentKind.ALPHACODE, AgentKind.LOCAL -> sendAgy(prompt)
             }
         } catch (e: Exception) {
             // the saved Jarvis chat was deleted: start a new one and send this message there (once)
@@ -1833,6 +1834,7 @@ object JarvisController {
         AgentKind.OPENCODE -> Result.failure(IllegalArgumentException(
             "OpenCode chats have no effort setting in the app. Pick the model with model / jarvis_set_model."))
         AgentKind.LOCAL -> Result.failure(IllegalArgumentException("On-device chats have no effort setting."))
+        AgentKind.ALPHACODE -> Result.failure(IllegalArgumentException("AlphaCode runs in the terminal and has no effort setting in the app."))
         AgentKind.DSH -> {
             val b = vm.dshBackend
             val levels = b.effortsOf(modelId ?: b.selectedModelId.value)
@@ -1972,6 +1974,7 @@ object JarvisController {
                 AgentKind.CODEX -> vm.codexBackend.loadMessages(id)
                 AgentKind.LOCAL -> vm.localBackend.loadMessages(id)
                 AgentKind.DSH -> vm.dshBackend.loadMessages(id)
+                AgentKind.ALPHACODE -> vm.alphaCodeBackend.loadMessages(id)
                 AgentKind.AGY -> {
                     val steps = hub.getCascadeTrajectorySteps(id).getOrNull().orEmpty()
                     ai.antigem.domain.chat.TrajectoryEngine().ingestStepsDirect(steps, id)

@@ -119,6 +119,15 @@ func (a *AgentSkills) skillsDir(agent string) (string, error) {
 			return filepath.Join(d, "skills"), nil
 		}
 		return filepath.Join(a.home, ".dsh", "skills"), nil
+	case "alphacode":
+		// AlphaCode's app config dir (<config_dir>/alphacode); skills are loaded via its plugins
+		if d := os.Getenv("ALPHACODE_HOME"); d != "" {
+			return filepath.Join(d, "config", "alphacode", "skills"), nil
+		}
+		if d := os.Getenv("XDG_CONFIG_HOME"); d != "" {
+			return filepath.Join(d, "alphacode", "skills"), nil
+		}
+		return filepath.Join(a.home, ".config", "alphacode", "skills"), nil
 	}
 	return "", fmt.Errorf("Unknown agent %q", agent)
 }

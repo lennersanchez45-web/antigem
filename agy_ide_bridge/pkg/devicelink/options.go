@@ -134,7 +134,7 @@ func Parse(args []string, bind, port string) (Options, []string, error) {
 				if value != "none" {
 					for _, agent := range strings.Split(value, ",") {
 						switch agent {
-						case "agy", "claude", "codex", "opencode", "dsh":
+						case "agy", "claude", "codex", "opencode", "dsh", "alphacode":
 						default:
 							return o, nil, errOptions
 						}

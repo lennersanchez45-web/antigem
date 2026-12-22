@@ -66,6 +66,7 @@ class AgentPreferences(context: Context) {
                 if (AgentKind.OPENCODE !in enabled) append(" --no-opencode")
                 if (AgentKind.CODEX !in enabled) append(" --no-codex")
                 if (AgentKind.DSH !in enabled) append(" --no-dsh")
+                if (AgentKind.ALPHACODE !in enabled) append(" --no-alphacode")
             }
         }
     }
