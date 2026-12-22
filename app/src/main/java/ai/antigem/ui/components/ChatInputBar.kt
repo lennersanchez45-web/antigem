@@ -29,6 +29,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.foundation.text.input.insert
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Pause
@@ -802,6 +803,11 @@ fun ChatInputBar(
                         blocked = if (!sending) null else blocked ?: L.chat.screen.chooseApiModel.takeIf { needsApiModel },
                         warning = sending && (isBackgroundActive || (isStreaming && !addingToQueue && !steering)),
                         separateStop = isStreaming && canSend, onStop = onStopStreaming,
+                        onSuggestPlan = { text ->
+                            textFieldState.edit {
+                                insert(0, text)
+                            }
+                        },
                         onPrimary = {
                             when (action) {
                                 ComposerAction.Stop -> onStopStreaming()

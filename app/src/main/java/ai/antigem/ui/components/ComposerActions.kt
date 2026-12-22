@@ -58,6 +58,7 @@ internal fun ComposerActions(
     warning: Boolean,
     separateStop: Boolean,
     onStop: () -> Unit,
+    onSuggestPlan: (String) -> Unit,
     onPrimary: () -> Unit
 ) {
     val button = if (rememberTalkBackOn()) 48.dp else 40.dp
@@ -68,7 +69,7 @@ internal fun ComposerActions(
     val dictateLabel = L.components.chatInputBar.liveDictation
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val modelSpace = with(LocalDensity.current) { 96.sp.toDp() }
-        val buttons = 3 + (if (separateStop) 1 else 0) + (if (onCall != null) 1 else 0) + (if (onDictate != null) 1 else 0)
+        val buttons = 4 + (if (separateStop) 1 else 0) + (if (onCall != null) 1 else 0) + (if (onDictate != null) 1 else 0)
         val overflow = onCall != null && onDictate != null && maxWidth < button * buttons + modelSpace
         val reserved = button * (if (overflow) buttons - 1 else buttons)
         val narrow = maxWidth - reserved < minOf(80.dp, modelSpace)
@@ -96,6 +97,7 @@ internal fun ComposerActions(
                 ) {
                     AttachButton(button, onAttach)
                     AgentControlsButton(button)
+                    ProvidersButton(button, onSuggestPlan)
                     if (!stacked) model(if (narrow) Modifier.width(modelSpace) else Modifier.weight(1f))
                     if (overflow && onCall != null && onDictate != null) {
                         val anchor = rememberChatAnchor()

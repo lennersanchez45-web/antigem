@@ -106,7 +106,15 @@ instalar_freellmapi() {
 }
 
 corriendo() { # puerto -> 0 si responde
-  curl -fsS -m 2 "http://127.0.0.1:$1/v1/models" >/dev/null 2>&1
+  # Sin -f: /v1/models pide clave (401) aunque el servidor esté bien encendido.
+  curl -sS -o /dev/null -m 2 "http://127.0.0.1:$1/v1/models" >/dev/null 2>&1
+}
+
+# Un solo paso para el botón del chat: instala si falta y enciende.
+activar() {
+  freellmapi_instalado || instalar_freellmapi
+  iniciar freellmapi
+  corriendo "$FREE_PORT"
 }
 
 iniciar_omniroute() {
@@ -281,6 +289,7 @@ case "${1:-}" in
     esac
     config
     ;;
+  activar) activar ;;
   iniciar) iniciar "${2:-}" ;;
   estado) estado ;;
   config) config ;;
