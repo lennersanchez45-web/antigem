@@ -105,7 +105,7 @@ private val AGENT_OPTIONS get() = listOf(
     ),
     AgentOption(
         AgentKind.ALPHACODE,
-        "AlphaCode",
+        L.common.alphacode,
         "Terminal coding agent installed by AntiGem (chat runs in the embedded terminal)"
     ),
     AgentOption(
@@ -163,7 +163,7 @@ fun AgentSelector(
                 AgentKind.OPENCODE -> Modifier.searchableSetting(SettingsSection.AGENT_SELECTION, L.drawer.chatHistoryDrawer.opencode, keywords = "enable disable")
                 AgentKind.CODEX -> Modifier.searchableSetting(SettingsSection.AGENT_SELECTION, L.common.codex, keywords = "enable disable")
                 AgentKind.DSH -> Modifier.searchableSetting(SettingsSection.AGENT_SELECTION, L.common.deepseekHarness, keywords = "enable disable")
-                AgentKind.ALPHACODE -> Modifier.searchableSetting(SettingsSection.AGENT_SELECTION, "AlphaCode", keywords = "enable disable terminal")
+                AgentKind.ALPHACODE -> Modifier.searchableSetting(SettingsSection.AGENT_SELECTION, L.common.alphacode, keywords = "enable disable terminal")
                 AgentKind.LOCAL -> Modifier.searchableSetting(SettingsSection.AGENT_SELECTION, L.common.onDevice, keywords = "enable disable")
             }
             val isOn = option.agent in selected

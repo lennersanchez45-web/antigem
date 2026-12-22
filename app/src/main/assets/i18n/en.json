@@ -11520,6 +11520,7 @@
     "codex.providers.officialClient": "Official Codex client identity",
     "codex.providers.officialClientNote": "Sends codex_cli_rs as the client name (originator and User-Agent) instead of antigem. Turn on for relays that only accept official Codex clients.",
     "codex.providers.officialClientBadge": "official client",
+    "common.alphacode": "AlphaCode",
     "common.deepseekHarness": "DeepSeek Harness",
     "common.teams": "Teams",
     "common.paused": "Paused",

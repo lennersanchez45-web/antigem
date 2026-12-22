@@ -44,7 +44,7 @@ fun AgentKind.label(): String = when (this) {
     AgentKind.CODEX -> L.common.codex
     AgentKind.LOCAL -> L.common.onDevice
     AgentKind.DSH -> L.common.deepseekHarness
-    AgentKind.ALPHACODE -> "AlphaCode"
+    AgentKind.ALPHACODE -> L.common.alphacode
 }
 
 fun AgentKind.accent(): Color = when (this) {
